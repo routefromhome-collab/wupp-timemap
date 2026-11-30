@@ -1,16 +1,30 @@
-// Образцовые точки для прототипа «Wuppertal damals».
-// ВАЖНО: координаты приблизительные (проверить на карте), фото ещё не подобраны.
-// Правило MVP: точка получает img только после проверки лицензии.
-// Поля img/author/license/source заполняются из Wikimedia Commons.
-window.POINTS = [
-  { id: "hbf",        lat: 51.2543, lng: 7.1497, year: 1900, title: { ru: "Главный вокзал / Döppersberg", de: "Hauptbahnhof / Döppersberg", en: "Main station / Döppersberg" } },
-  { id: "kluse",      lat: 51.2616, lng: 7.1422, year: 1901, title: { ru: "Станция Schwebebahn «Kluse»", de: "Schwebebahn-Haltestelle Kluse", en: "Schwebebahn stop Kluse" } },
-  { id: "laurentius", lat: 51.2589, lng: 7.1465, year: 1910, title: { ru: "Церковь Св. Лаврентия, Elberfeld", de: "Laurentiuskirche, Elberfeld", en: "St. Laurentius, Elberfeld" } },
-  { id: "wupper-e",   lat: 51.2580, lng: 7.1380, year: 1905, title: { ru: "Wupper в Elberfeld", de: "Die Wupper in Elberfeld", en: "The Wupper in Elberfeld" } },
-  { id: "neumarkt",   lat: 51.2598, lng: 7.1520, year: 1920, title: { ru: "Площадь в центре Elberfeld", de: "Platz in der Elberfelder Mitte", en: "Square in central Elberfeld" } },
-  { id: "rathaus-b",  lat: 51.2738, lng: 7.2004, year: 1925, title: { ru: "Ратуша Barmen", de: "Rathaus Barmen", en: "Barmen town hall" } },
-  { id: "alter-markt",lat: 51.2736, lng: 7.1990, year: 1930, title: { ru: "Alter Markt, Barmen", de: "Alter Markt, Barmen", en: "Alter Markt, Barmen" } },
-  { id: "engels",     lat: 51.2700, lng: 7.1890, year: 1950, title: { ru: "Район Friedrich-Engels-Allee", de: "Friedrich-Engels-Allee", en: "Friedrich-Engels-Allee area" } },
-  { id: "wupper-b",   lat: 51.2715, lng: 7.1930, year: 1960, title: { ru: "Wupper в Barmen", de: "Die Wupper in Barmen", en: "The Wupper in Barmen" } },
-  { id: "schwebe-b",  lat: 51.2745, lng: 7.2050, year: 1975, title: { ru: "Schwebebahn в Barmen", de: "Schwebebahn in Barmen", en: "Schwebebahn in Barmen" } }
-].map(p => Object.assign({ img: null, author: null, license: null, source: null, status: "placeholder" }, p));
+{
+  "note": "Koordinaten ungefaehr (Stadtteilmitte), bitte pruefen. h = grobe Hoehe in m (nur fuer Demo-Daten); echte Modellhoehe kommt aus der API.",
+  "points": [
+    {"id": "elberfeld", "name": "Elberfeld Mitte", "group": "valley", "lat": 51.2565, "lon": 7.1490, "h": 160},
+    {"id": "arrenberg", "name": "Arrenberg", "group": "valley", "lat": 51.2490, "lon": 7.1350, "h": 170},
+    {"id": "rauental", "name": "Rauental", "group": "valley", "lat": 51.2530, "lon": 7.1420, "h": 165},
+    {"id": "sonnborn", "name": "Sonnborn", "group": "valley", "lat": 51.2480, "lon": 7.1110, "h": 150},
+    {"id": "vohwinkel", "name": "Vohwinkel", "group": "valley", "lat": 51.2390, "lon": 7.0700, "h": 170},
+    {"id": "barmen", "name": "Barmen Mitte", "group": "valley", "lat": 51.2735, "lon": 7.1990, "h": 175},
+    {"id": "unterbarmen", "name": "Unterbarmen", "group": "valley", "lat": 51.2690, "lon": 7.2160, "h": 180},
+    {"id": "heckinghausen", "name": "Heckinghausen", "group": "valley", "lat": 51.2730, "lon": 7.2260, "h": 185},
+    {"id": "oberbarmen", "name": "Oberbarmen", "group": "valley", "lat": 51.2800, "lon": 7.2330, "h": 190},
+    {"id": "langerfeld", "name": "Langerfeld", "group": "valley", "lat": 51.2750, "lon": 7.2680, "h": 200},
+    {"id": "beyenburg", "name": "Beyenburg", "group": "valley", "lat": 51.2640, "lon": 7.3190, "h": 190},
+    {"id": "ronsdorf", "name": "Ronsdorf", "group": "hills", "lat": 51.2340, "lon": 7.2290, "h": 330},
+    {"id": "cronenberg", "name": "Cronenberg", "group": "hills", "lat": 51.2030, "lon": 7.1350, "h": 270},
+    {"id": "kuellenhahn", "name": "Küllenhahn", "group": "hills", "lat": 51.2290, "lon": 7.1720, "h": 290},
+    {"id": "katernberg", "name": "Katernberg", "group": "hills", "lat": 51.2850, "lon": 7.1450, "h": 250},
+    {"id": "naechstebreck", "name": "Nächstebreck", "group": "hills", "lat": 51.2900, "lon": 7.2570, "h": 260},
+    {"id": "doenberg", "name": "Dönberg", "group": "hills", "lat": 51.3010, "lon": 7.1230, "h": 260},
+    {"id": "hahnerberg", "name": "Hahnerberg", "group": "hills", "lat": 51.2330, "lon": 7.1300, "h": 250},
+    {"id": "cronenfeld", "name": "Cronenfeld", "group": "hills", "lat": 51.2150, "lon": 7.1560, "h": 280},
+    {"id": "wichlinghausen", "name": "Wichlinghausen", "group": "hills", "lat": 51.2800, "lon": 7.2200, "h": 220},
+    {"id": "ottenbruch", "name": "Ottenbruch", "group": "hills", "lat": 51.2475, "lon": 7.1370, "h": 230},
+    {"id": "lichtscheid", "name": "Lichtscheid", "group": "hills", "lat": 51.2550, "lon": 7.1900, "h": 260},
+    {"id": "uellendahl", "name": "Uellendahl", "group": "hills", "lat": 51.2780, "lon": 7.1650, "h": 270},
+    {"id": "hatzfeld", "name": "Hatzfeld", "group": "hills", "lat": 51.2640, "lon": 7.1100, "h": 200},
+    {"id": "suedstadt", "name": "Südstadt", "group": "hills", "lat": 51.2430, "lon": 7.1500, "h": 230}
+  ]
+}
