@@ -1,158 +1,230 @@
 <!doctype html>
-<html lang="ru">
+<html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wuppertal damals — неофициальный проект</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wuppertal Wetter</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-  html,body{height:100%;margin:0;font-family:system-ui,sans-serif}
-  #map{position:absolute;inset:0 0 120px 0}
-  #bar{position:absolute;left:0;right:0;bottom:0;height:120px;box-sizing:border-box;padding:10px 14px;background:#fff;border-top:1px solid #ccc;z-index:1000}
-  #bar .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-  #year{flex:1;min-width:180px}
-  #yl{font-size:28px;font-weight:700;min-width:70px}
-  #note{font-size:12px;color:#666;margin-top:4px;min-height:16px}
-  button,select{font-size:14px;padding:4px 8px}
-  #sheet{position:absolute;left:0;right:0;bottom:120px;max-height:55%;overflow:auto;background:#fff;z-index:1001;
-    border-top:1px solid #aaa;padding:12px 14px;display:none}
-  #sheet .cols{display:flex;gap:10px}
-  #sheet .col{flex:1;min-height:110px;background:#eee;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;padding:6px}
-  #sheet img{max-width:100%;max-height:180px}
-  #sheet .meta{font-size:12px;color:#444;margin-top:6px}
-  #close{float:right}
-  #about{font-size:12px}
+:root{--bg:#f6f7f9;--fg:#1b1f24;--mut:#5d6773;--card:#fff;--line:#dde1e6;--acc:#1f6feb}
+@media(prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e8ebee;--mut:#9aa4af;--card:#1e2327;--line:#2f363c;--acc:#5aa2ff}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;gap:8px}
+h1{font-size:18px;margin:0}
+.lang button{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:3px 8px;border-radius:6px;margin-left:4px}
+.lang button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 14px 8px}
+.seg button{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:7px 12px;margin-right:-1px;font-size:14px}
+.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;margin-right:0}
+.seg button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+label.rad{margin-left:auto;display:flex;gap:6px;align-items:center}
+#map{height:56vh;min-height:340px;border-block:1px solid var(--line)}
+.pin{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.pin.hills{border-radius:8px;border-color:#222}
+.msg{margin:8px 14px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#664d03;font-size:13px}
+.msg.hide{display:none}
+section{padding:12px 14px}
+h2{font-size:16px;margin:0 0 8px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.card h3{margin:0 0 6px;font-size:14px;color:var(--mut);font-weight:600}
+.big{font-size:26px;font-weight:700}
+.row{display:flex;justify-content:space-between;font-size:14px;margin-top:3px}
+.diff{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.hint{margin-top:8px;font-weight:600}
+footer{padding:4px 14px 24px;font-size:12px;color:var(--mut)}
+.legend{height:8px;border-radius:4px;margin:4px 14px 0}
+.lgl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin:2px 14px 6px}
 </style>
 </head>
 <body>
-<div id="map"></div>
-<div id="sheet"></div>
-<div id="bar">
-  <div class="row">
-    <span id="yl">1900</span>
-    <input id="year" type="range" min="1800" max="2026" value="1900">
-    <button id="near"></button>
-    <select id="lang"><option value="ru">RU</option><option value="de">DE</option><option value="en">EN</option></select>
-    <span id="about"></span>
+<header>
+  <h1 id="t-title">Wuppertal Wetter</h1>
+  <div class="lang"><button data-l="de">DE</button><button data-l="ru">RU</button><button data-l="en">EN</button></div>
+</header>
+<div class="ctl">
+  <div class="seg" id="seg">
+    <button data-m="temp"></button><button data-m="precip"></button><button data-m="wind"></button>
   </div>
-  <div id="note"></div>
+  <label class="rad"><input type="checkbox" id="radar" checked><span id="t-radar"></span></label>
 </div>
+<div id="legend" class="legend"></div>
+<div class="lgl"><span id="lg-a"></span><span id="lg-b"></span></div>
+<div id="map"></div>
+<div id="msg" class="msg hide"></div>
+<section>
+  <h2 id="t-vh"></h2>
+  <div class="cards">
+    <div class="card" id="c-valley"></div>
+    <div class="card" id="c-hills"></div>
+  </div>
+  <div class="diff" id="diff"></div>
+</section>
+<footer id="foot"></footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="points.js"></script>
-<script src="layers.js"></script>
 <script>
+/* ---- Einstellungen ---- */
+const RADAR_URL = 'https://maps.dwd.de/geoserver/dwd/wms';
+const RADAR_LAYER = 'dwd:Niederschlagsradar';   // falls der Radar nicht erscheint: Layername hier aendern
+const STALE_HOURS = 3;
+
+/* ---- Texte ---- */
 const T = {
-  ru:{near:"Вокруг меня",then:"Тогда",now:"Сейчас",nophoto:"Фото для этой точки пока нет",nonow:"Современный вид: открыть в OSM",
-      nolayer:"Для этого года карта пока не подключена или не отвечает",about:"Неофициальный проект. Данные: OSM, Geobasis NRW",
-      author:"Автор",license:"Лицензия",source:"Источник",close:"Закрыть",up_to:"Точки до года",placeholder:"Образец точки: фото и точное место будут добавлены"},
-  de:{near:"In meiner Nähe",then:"Damals",now:"Heute",nophoto:"Für diesen Punkt gibt es noch kein Foto",nonow:"Heutige Ansicht: in OSM öffnen",
-      nolayer:"Für dieses Jahr ist die Karte noch nicht eingebunden oder antwortet nicht",about:"Inoffizielles Projekt. Daten: OSM, Geobasis NRW",
-      author:"Urheber",license:"Lizenz",source:"Quelle",close:"Schließen",up_to:"Punkte bis Jahr",placeholder:"Beispielpunkt: Foto und genauer Ort folgen"},
-  en:{near:"Near me",then:"Then",now:"Now",nophoto:"No photo for this point yet",nonow:"Current view: open in OSM",
-      nolayer:"The map for this year is not connected yet or not responding",about:"Unofficial project. Data: OSM, Geobasis NRW",
-      author:"Author",license:"License",source:"Source",close:"Close",up_to:"Points up to year",placeholder:"Sample point: photo and exact location to follow"}
+ de:{temp:'Temperatur',precip:'Niederschlag',wind:'Wind',radar:'Regenradar',vh:'Tal gegen Höhen',
+  valley:'Tal',hills:'Höhen',avgT:'Temperatur Ø',avgW:'Wind Ø',avgP:'Niederschlag Ø',pts:'Punkte',
+  diff:'Höhen minus Tal',elev:'Höhe (Modell)',feels:'Gefühlt',gust:'Böen',
+  snow:'Im Tal Regen oder Grenzbereich, oben Frost: auf den Höhen kann es schneien oder glatt werden.',
+  same:'Aktuell kaum Unterschied beim Niederschlag.',
+  demo:'Demo-Daten (synthetisch). Echte Werte erscheinen, sobald weather.json vorliegt oder Open-Meteo erreichbar ist.',
+  stale:'Daten sind älter als {h} Stunden.',live:'Live-Abfrage bei Open-Meteo (weather.json nicht gefunden).',
+  radarErr:'Radar konnte nicht geladen werden (DWD-Dienst oder Layername).',
+  upd:'Stand',
+  foot:'Modellprognose, keine Messung. Daten: DWD ICON-D2 via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Karte: © OpenStreetMap. Inoffizielles Projekt; amtliche Warnungen gibt der DWD.'},
+ ru:{temp:'Температура',precip:'Осадки',wind:'Ветер',radar:'Радар дождя',vh:'Долина против холмов',
+  valley:'Долина',hills:'Холмы',avgT:'Температура, ср.',avgW:'Ветер, ср.',avgP:'Осадки, ср.',pts:'точек',
+  diff:'Холмы минус долина',elev:'Высота (модель)',feels:'Ощущается',gust:'Порывы',
+  snow:'В долине дождь или около нуля, на холмах мороз: наверху возможен снег или гололёд.',
+  same:'Сейчас почти нет разницы по осадкам.',
+  demo:'Демо-данные (синтетические). Реальные значения появятся, когда будет weather.json или откроется Open-Meteo.',
+  stale:'Данные старше {h} ч.',live:'Живой запрос к Open-Meteo (weather.json не найден).',
+  radarErr:'Радар не загрузился (сервис DWD или имя слоя).',
+  upd:'Обновлено',
+  foot:'Модельный прогноз, не измерение. Данные: DWD ICON-D2 через Open-Meteo.com (CC BY 4.0). Радар: Deutscher Wetterdienst. Карта: © OpenStreetMap. Неофициальный проект; официальные предупреждения даёт DWD.'},
+ en:{temp:'Temperature',precip:'Precipitation',wind:'Wind',radar:'Rain radar',vh:'Valley vs hills',
+  valley:'Valley',hills:'Hills',avgT:'Temperature avg',avgW:'Wind avg',avgP:'Precipitation avg',pts:'points',
+  diff:'Hills minus valley',elev:'Elevation (model)',feels:'Feels like',gust:'Gusts',
+  snow:'Rain or near zero in the valley, frost on the hills: snow or ice possible up top.',
+  same:'Little difference in precipitation right now.',
+  demo:'Demo data (synthetic). Real values appear once weather.json exists or Open-Meteo is reachable.',
+  stale:'Data is older than {h} hours.',live:'Live request to Open-Meteo (weather.json not found).',
+  radarErr:'Radar failed to load (DWD service or layer name).',
+  upd:'Updated',
+  foot:'Model forecast, not a measurement. Data: DWD ICON-D2 via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Map: © OpenStreetMap. Unofficial project; official warnings come from DWD.'}
 };
-let lang = localStorage.getItem("lang") || "ru";
-const t = k => T[lang][k];
+let lang = 'de', metric = 'temp', DATA = null, STATE = '';
 
-const map = L.map("map").setView([51.2650, 7.1700], 14);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+/* ---- Farbskalen ---- */
+const M = {
+ temp:{unit:'°C',fmt:v=>Math.round(v),key:'temp',
+  stops:[[-10,'#3b4cc0'],[0,'#6fa8dc'],[5,'#9fd3c7'],[10,'#f4e37a'],[15,'#f4b860'],[20,'#e8743b'],[30,'#b40426']]},
+ precip:{unit:'mm',fmt:v=>v.toFixed(1),key:'precip',
+  stops:[[0,'#eef2f5'],[0.1,'#a6d4ff'],[1,'#4a90e2'],[5,'#1e3a8a']]},
+ wind:{unit:'km/h',fmt:v=>Math.round(v),key:'wind',
+  stops:[[0,'#e8f5e9'],[15,'#c5e1a5'],[30,'#ffd54f'],[50,'#ff8a65'],[80,'#c62828']]}
+};
+const hex = h => [1,3,5].map(i=>parseInt(h.substr(i,2),16));
+function mix(a,b,t){const x=hex(a),y=hex(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}
+function col(m,v){const s=M[m].stops;if(v<=s[0][0])return s[0][1];
+ for(let i=1;i<s.length;i++)if(v<=s[i][0])return mix(s[i-1][1],s[i][1],(v-s[i-1][0])/(s[i][0]-s[i-1][0]));
+ return s[s.length-1][1]}
+function txt(c){const [r,g,b]=hex(c);return (0.299*r+0.587*g+0.114*b)>150?'#111':'#fff'}
 
-const $ = id => document.getElementById(id);
-const yearEl = $("year"), note = $("note");
-let histLayer = null, curLayerId = null, markers = [];
-
-function layerForYear(y){ return HIST_LAYERS.filter(l => y>=l.from && y<=l.to).pop() || null; }
-
-function setNote(msg){ note.textContent = msg || ""; }
-
-function updateLayer(){
-  const y = +yearEl.value, cfg = layerForYear(y);
-  const id = cfg ? cfg.id + (cfg.timeParam ? ":" + y : "") : null;
-  if (id === curLayerId) return;
-  curLayerId = id;
-  if (histLayer){ map.removeLayer(histLayer); histLayer = null; }
-  setNote("");
-  if (!cfg) return;
-  if (!cfg.url || !cfg.layers){ setNote(t("nolayer") + " — " + cfg.label); return; }
-  const opts = { layers: cfg.layers, format: "image/png", transparent: true, version: "1.3.0", opacity: 0.85, attribution: cfg.attribution };
-  if (cfg.timeParam) opts.time = String(y);
-  histLayer = L.tileLayer.wms(cfg.url, opts).addTo(map);
-  let errs = 0;
-  histLayer.on("tileerror", () => { if (++errs === 3) setNote(t("nolayer") + " — " + cfg.label); });
-}
-
-function renderMarkers(){
-  markers.forEach(m => map.removeLayer(m)); markers = [];
-  const y = +yearEl.value;
-  POINTS.filter(p => p.year <= y).forEach(p => {
-    const m = L.circleMarker([p.lat,p.lng],{radius:8,color:"#7a1f1f",fillColor:p.img?"#c33":"#e9a",fillOpacity:.9})
-      .addTo(map).bindTooltip(p.title[lang]);
-    m.on("click", () => openPoint(p.id));
-    markers.push(m);
-  });
-}
-
-function openPoint(id){
-  const p = POINTS.find(x => x.id === id); if(!p) return;
-  const osm = `https://www.openstreetmap.org/#map=19/${p.lat}/${p.lng}`;
-  const then = p.img
-    ? `<img src="${p.img}" alt="">`
-    : t("nophoto");
-  const meta = p.img
-    ? `${t("author")}: ${p.author} · ${t("license")}: ${p.license} · <a href="${p.source}" target="_blank" rel="noopener">${t("source")}</a>`
-    : `<i>${t("placeholder")}</i>`;
-  $("sheet").innerHTML = `<button id="close">${t("close")}</button><h3>${p.title[lang]} (~${p.year})</h3>
-    <div class="cols"><div class="col"><b>${t("then")}</b><br>${then}</div>
-    <div class="col"><a href="${osm}" target="_blank" rel="noopener">${t("nonow")}</a></div></div>
-    <div class="meta">${meta}</div>`;
-  $("sheet").style.display = "block";
-  $("close").onclick = () => { $("sheet").style.display = "none"; syncHash(); };
-  map.panTo([p.lat,p.lng]);
-  syncHash(id);
-}
-
-function syncHash(pid){
-  const c = map.getCenter();
-  const h = `#${c.lat.toFixed(5)}/${c.lng.toFixed(5)}/${map.getZoom()}/${yearEl.value}` + (pid ? "/" + pid : "");
-  history.replaceState(null,"",h);
-}
-
-function applyHash(){
-  const m = location.hash.slice(1).split("/");
-  if (m.length >= 4){
-    map.setView([+m[0], +m[1]], +m[2]);
-    yearEl.value = m[3];
-    if (m[4]) setTimeout(() => openPoint(m[4]), 0);
+/* ---- Daten laden ---- */
+async function getJSON(u){const r=await fetch(u+'?t='+Date.now());if(!r.ok)throw new Error(u);return r.json()}
+async function loadData(){
+  const pts=(await getJSON('points.json')).points;
+  let w=null;
+  try{w=await getJSON('weather.json');STATE='file'}catch(e){}
+  if(!w){
+    try{
+      const q=new URLSearchParams({latitude:pts.map(p=>p.lat).join(','),longitude:pts.map(p=>p.lon).join(','),
+        current:'temperature_2m,apparent_temperature,precipitation,wind_speed_10m,wind_gusts_10m',
+        wind_speed_unit:'kmh',timezone:'Europe/Berlin'});
+      let d=await (await fetch('https://api.open-meteo.com/v1/dwd-icon?'+q)).json();
+      if(!Array.isArray(d))d=[d];
+      if(d.length!==pts.length||!d[0].current)throw new Error('bad');
+      w={updated:new Date().toISOString(),points:d.map((x,i)=>({id:pts[i].id,elev:x.elevation,temp:x.current.temperature_2m,
+        feels:x.current.apparent_temperature,precip:x.current.precipitation,wind:x.current.wind_speed_10m,gust:x.current.wind_gusts_10m}))};
+      STATE='live';
+    }catch(e){}
   }
+  if(!w){w=await getJSON('sample.json');STATE='demo'}
+  const by=Object.fromEntries(w.points.map(p=>[p.id,p]));
+  DATA={updated:w.updated,pts:pts.map(p=>({...p,...by[p.id]}))};
 }
 
-function applyLang(){
-  document.documentElement.lang = lang;
-  $("lang").value = lang;
-  $("near").textContent = t("near");
-  $("about").textContent = t("about");
-  renderMarkers();
+/* ---- Karte ---- */
+const map=L.map('map').setView([51.255,7.15],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+const radar=L.tileLayer.wms(RADAR_URL,{layers:RADAR_LAYER,format:'image/png',transparent:true,version:'1.3.0',
+  opacity:0.65,attribution:'Radar © DWD'});
+let radarFail=0;
+radar.on('tileerror',()=>{if(++radarFail===3)showMsg(T[lang].radarErr)});
+radar.on('tileload',()=>{radarFail=0});
+const markers=L.layerGroup().addTo(map);
+setInterval(()=>{if(map.hasLayer(radar))radar.setParams({_t:Date.now()})},5*60*1000);
+
+function drawMarkers(){
+  markers.clearLayers();
+  const m=M[metric],t=T[lang];
+  DATA.pts.forEach(p=>{
+    if(p[m.key]==null)return;
+    const c=col(metric,p[m.key]);
+    const icon=L.divIcon({className:'',iconSize:[34,34],
+      html:`<div class="pin ${p.group}" style="background:${c};color:${txt(c)}">${m.fmt(p[m.key])}</div>`});
+    L.marker([p.lat,p.lon],{icon}).addTo(markers).bindPopup(
+     `<b>${p.name}</b> (${t[p.group]})<br>${t.temp}: ${p.temp} °C · ${t.feels}: ${p.feels} °C<br>`+
+     `${t.precip}: ${p.precip} mm<br>${t.wind}: ${p.wind} km/h · ${t.gust}: ${p.gust} km/h<br>${t.elev}: ${p.elev!=null?Math.round(p.elev):'–'} m`);
+  });
+  const s=M[metric].stops;
+  document.getElementById('legend').style.background='linear-gradient(90deg,'+s.map(x=>x[1]).join(',')+')';
+  document.getElementById('lg-a').textContent=s[0][0]+' '+m.unit;
+  document.getElementById('lg-b').textContent=s[s.length-1][0]+' '+m.unit;
 }
 
-yearEl.addEventListener("input", () => {
-  $("yl").textContent = yearEl.value;
-  updateLayer(); renderMarkers(); syncHash();
-});
-map.on("moveend", () => syncHash());
-$("lang").onchange = e => { lang = e.target.value; localStorage.setItem("lang", lang); applyLang(); };
-$("near").onclick = () => {
-  if (!navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(
-    pos => { map.setView([pos.coords.latitude, pos.coords.longitude], 17);
-             L.circle([pos.coords.latitude, pos.coords.longitude],{radius:pos.coords.accuracy,color:"#27c"}).addTo(map); },
-    () => setNote("Geolocation: нет доступа"));
+/* ---- Tal gegen Hoehen ---- */
+const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
+function stats(g){const a=DATA.pts.filter(p=>p.group===g&&p.temp!=null);
+  return{n:a.length,t:avg(a.map(p=>p.temp)),w:avg(a.map(p=>p.wind)),p:avg(a.map(p=>p.precip)),e:avg(a.map(p=>p.elev??0))}}
+function card(g,s){const t=T[lang];
+  return `<h3>${t[g]} · ${s.n} ${t.pts} · Ø ${Math.round(s.e)} m</h3><div class="big">${s.t.toFixed(1)} °C</div>
+   <div class="row"><span>${t.avgW}</span><b>${s.w.toFixed(0)} km/h</b></div>
+   <div class="row"><span>${t.avgP}</span><b>${s.p.toFixed(1)} mm</b></div>`}
+function drawBlock(){
+  const t=T[lang],v=stats('valley'),h=stats('hills');
+  document.getElementById('c-valley').innerHTML=card('valley',v);
+  document.getElementById('c-hills').innerHTML=card('hills',h);
+  const sg=x=>(x>0?'+':'')+x.toFixed(1);
+  let hint='';
+  if(v.t>=1&&h.t<=0&&(v.p>0.05||h.p>0.05))hint=t.snow;
+  document.getElementById('diff').innerHTML=
+   `<div><b>${t.diff}:</b> ${sg(h.t-v.t)} °C · ${sg(h.w-v.w)} km/h · ${sg(h.p-v.p)} mm</div>`+(hint?`<div class="hint">${hint}</div>`:'');
+}
+
+/* ---- UI ---- */
+function showMsg(s){const e=document.getElementById('msg');e.textContent=s;e.classList.toggle('hide',!s)}
+function statusMsg(){
+  const t=T[lang];let s='';
+  if(STATE==='demo')s=t.demo;
+  else if(STATE==='live')s=t.live;
+  else if(DATA&&(Date.now()-new Date(DATA.updated))>STALE_HOURS*3600e3)s=t.stale.replace('{h}',STALE_HOURS);
+  showMsg(s);
+}
+function texts(){
+  const t=T[lang];
+  document.documentElement.lang=lang;
+  document.querySelectorAll('#seg button').forEach(b=>{b.textContent=t[b.dataset.m];b.classList.toggle('on',b.dataset.m===metric)});
+  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
+  document.getElementById('t-radar').textContent=t.radar;
+  document.getElementById('t-vh').textContent=t.vh;
+  let f=t.foot;
+  if(DATA&&STATE!=='demo'){f=t.upd+': '+new Date(DATA.updated).toLocaleString(lang==='de'?'de-DE':lang==='ru'?'ru-RU':'en-GB')+'. '+f}
+  document.getElementById('foot').textContent=f;
+}
+function refresh(){texts();if(DATA){drawMarkers();drawBlock();statusMsg()}}
+document.getElementById('seg').onclick=e=>{const m=e.target.dataset.m;if(m){metric=m;refresh()}};
+document.querySelector('.lang').onclick=e=>{const l=e.target.dataset.l;if(l){lang=l;refresh()}};
+document.getElementById('radar').onchange=e=>{
+  if(e.target.checked){radarFail=0;radar.addTo(map)}else{map.removeLayer(radar);}
 };
-
-applyHash();
-$("yl").textContent = yearEl.value;
-applyLang(); updateLayer();
+radar.addTo(map);
+texts();
+loadData().then(()=>{
+  refresh();
+  map.fitBounds(L.latLngBounds(DATA.pts.map(p=>[p.lat,p.lon])).pad(0.1));
+}).catch(e=>showMsg('Fehler beim Laden der Daten: '+e.message));
 </script>
 </body>
 </html>
