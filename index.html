@@ -12,7 +12,7 @@
   #bar .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   #year{flex:1;min-width:180px}
   #yl{font-size:28px;font-weight:700;min-width:70px}
-  #note{font-size:12px;color:#a33;margin-top:4px;min-height:16px}
+  #note{font-size:12px;color:#666;margin-top:4px;min-height:16px}
   button,select{font-size:14px;padding:4px 8px}
   #sheet{position:absolute;left:0;right:0;bottom:120px;max-height:55%;overflow:auto;background:#fff;z-index:1001;
     border-top:1px solid #aaa;padding:12px 14px;display:none}
@@ -43,15 +43,15 @@
 <script src="layers.js"></script>
 <script>
 const T = {
-  ru:{near:"Вокруг меня",then:"Тогда",now:"Сейчас",nophoto:"Фото ещё не подобрано (нужна проверка лицензии)",nonow:"Современный вид: открыть в OSM",
-      nolayer:"Исторический слой для этого года не настроен или не отвечает",about:"Неофициальный проект. Данные: OSM, Geobasis NRW",
-      author:"Автор",license:"Лицензия",source:"Источник",close:"Закрыть",up_to:"Точки до года",placeholder:"Образец: координаты приблизительные"},
-  de:{near:"In meiner Nähe",then:"Damals",now:"Heute",nophoto:"Foto noch nicht ausgewählt (Lizenz prüfen)",nonow:"Heutige Ansicht: in OSM öffnen",
-      nolayer:"Historische Ebene für dieses Jahr nicht eingerichtet oder nicht erreichbar",about:"Inoffizielles Projekt. Daten: OSM, Geobasis NRW",
-      author:"Urheber",license:"Lizenz",source:"Quelle",close:"Schließen",up_to:"Punkte bis Jahr",placeholder:"Muster: Koordinaten ungefähr"},
-  en:{near:"Near me",then:"Then",now:"Now",nophoto:"Photo not chosen yet (license check needed)",nonow:"Current view: open in OSM",
-      nolayer:"Historical layer for this year is not configured or not responding",about:"Unofficial project. Data: OSM, Geobasis NRW",
-      author:"Author",license:"License",source:"Source",close:"Close",up_to:"Points up to year",placeholder:"Sample: coordinates approximate"}
+  ru:{near:"Вокруг меня",then:"Тогда",now:"Сейчас",nophoto:"Фото для этой точки пока нет",nonow:"Современный вид: открыть в OSM",
+      nolayer:"Для этого года карта пока не подключена или не отвечает",about:"Неофициальный проект. Данные: OSM, Geobasis NRW",
+      author:"Автор",license:"Лицензия",source:"Источник",close:"Закрыть",up_to:"Точки до года",placeholder:"Образец точки: фото и точное место будут добавлены"},
+  de:{near:"In meiner Nähe",then:"Damals",now:"Heute",nophoto:"Für diesen Punkt gibt es noch kein Foto",nonow:"Heutige Ansicht: in OSM öffnen",
+      nolayer:"Für dieses Jahr ist die Karte noch nicht eingebunden oder antwortet nicht",about:"Inoffizielles Projekt. Daten: OSM, Geobasis NRW",
+      author:"Urheber",license:"Lizenz",source:"Quelle",close:"Schließen",up_to:"Punkte bis Jahr",placeholder:"Beispielpunkt: Foto und genauer Ort folgen"},
+  en:{near:"Near me",then:"Then",now:"Now",nophoto:"No photo for this point yet",nonow:"Current view: open in OSM",
+      nolayer:"The map for this year is not connected yet or not responding",about:"Unofficial project. Data: OSM, Geobasis NRW",
+      author:"Author",license:"License",source:"Source",close:"Close",up_to:"Points up to year",placeholder:"Sample point: photo and exact location to follow"}
 };
 let lang = localStorage.getItem("lang") || "ru";
 const t = k => T[lang][k];
