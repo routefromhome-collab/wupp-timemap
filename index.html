@@ -42,6 +42,7 @@ footer{padding:4px 14px 24px;font-size:12px;color:var(--mut)}
 .tbar button{width:40px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:16px}
 .tbar input{flex:1;min-width:0}
 .tbar span{min-width:88px;text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.dark-tiles{filter:invert(1) hue-rotate(180deg) grayscale(.6) brightness(.75) contrast(.95)}
 .leaflet-tooltip.wup{background:#1f6feb;color:#fff;border:0;font-weight:600}
 </style>
 </head>
@@ -65,6 +66,7 @@ footer{padding:4px 14px 24px;font-size:12px;color:var(--mut)}
 </div>
 <div id="map"></div>
 <div id="msg" class="msg hide"></div>
+<p id="radinfo" class="info" style="margin:8px 14px 0" data-t="radInfo"></p>
 <section id="sec-city">
   <h2 data-t="vh"></h2>
   <p class="info" data-t="vhInfo"></p>
@@ -85,7 +87,9 @@ footer{padding:4px 14px 24px;font-size:12px;color:var(--mut)}
 <script>
 /* ---- Einstellungen ---- */
 const RADAR_URL = 'https://maps.dwd.de/geoserver/dwd/wms';
-const RADAR_LAYER = 'dwd:Niederschlagsradar';   // falls der Radar nicht erscheint: Layername hier aendern
+/* Kandidaten fuer den Radar-Layer beim DWD; die Seite probiert sie der Reihe nach durch.
+   Echte Liste: https://maps.dwd.de/geoserver/dwd/wms?service=WMS&request=GetCapabilities */
+const RADAR_LAYERS = ['dwd:Niederschlagsradar', 'dwd:RX-Produkt', 'dwd:WN-Produkt'];
 const STALE_HOURS = 3;
 const REFRESH_MIN = 10;
 
@@ -103,9 +107,10 @@ const T = {
   stale:'Daten sind älter als {h} Stunden.',live:'Daten direkt von Open-Meteo geladen (weather.json fehlt oder ist veraltet).',
   demoGrid:'Demo-Druckfeld (synthetisch). Echte Daten erscheinen, sobald grid.json vorliegt (GitHub-Action „Update weather“ starten).',
   noGrid:'Druckdaten konnten nicht geladen werden.',
-  radarErr:'Radar konnte nicht geladen werden (DWD-Dienst oder Layername).',
+  radarErr:'Radar konnte nicht geladen werden (DWD-Dienst oder Layername). Layer-Liste: maps.dwd.de/geoserver/dwd/wms?service=WMS&request=GetCapabilities',
+  radInfo:'Regenradar (DWD): farbige Flächen zeigen, wo es gerade regnet oder schneit; je kräftiger die Farbe, desto stärker der Niederschlag. Keine Farbe heißt trocken.',
   upd:'Stand',
-  foot:'Modellprognose, keine Messung. Daten: DWD ICON via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Karte: © OpenStreetMap, © CARTO. Inoffizielles Projekt; amtliche Warnungen gibt der DWD.'},
+  foot:'Modellprognose, keine Messung. Daten: DWD ICON via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Karte: © OpenStreetMap. Inoffizielles Projekt; amtliche Warnungen gibt der DWD.'},
  ru:{temp:'Температура',precip:'Осадки',wind:'Ветер',pressure:'Давление',radar:'Радар дождя',vh:'Долина против холмов',
   vhInfo:'Вупперталь лежит в узкой долине реки Вуппер (Эльберфельд, Бармен: около 150–200 м), а вокруг холмы (Ронсдорф, Кроненберг, Кюленхан: около 250–330 м). На каждые 100 м высоты в среднем примерно на 0,6 °C холоднее и ветреннее, а при морозе наверху идёт снег, пока внизу ещё дождь. Здесь сравниваются точки в долине и на холмах.',
   pTitle:'Давление над Европой',
@@ -118,9 +123,10 @@ const T = {
   stale:'Данные старше {h} ч.',live:'Данные загружены напрямую из Open-Meteo (weather.json нет или он устарел).',
   demoGrid:'Демо-поле давления (синтетическое). Реальные данные появятся, когда будет grid.json (запустите Action «Update weather»).',
   noGrid:'Не удалось загрузить данные о давлении.',
-  radarErr:'Радар не загрузился (сервис DWD или имя слоя).',
+  radarErr:'Радар не загрузился (сервис DWD или имя слоя). Список слоёв: maps.dwd.de/geoserver/dwd/wms?service=WMS&request=GetCapabilities',
+  radInfo:'Радар осадков (DWD): цветные пятна показывают, где сейчас идёт дождь или снег; чем ярче цвет, тем сильнее осадки. Нет цвета: сухо.',
   upd:'Обновлено',
-  foot:'Модельный прогноз, не измерение. Данные: DWD ICON через Open-Meteo.com (CC BY 4.0). Радар: Deutscher Wetterdienst. Карта: © OpenStreetMap, © CARTO. Неофициальный проект; официальные предупреждения даёт DWD.'},
+  foot:'Модельный прогноз, не измерение. Данные: DWD ICON через Open-Meteo.com (CC BY 4.0). Радар: Deutscher Wetterdienst. Карта: © OpenStreetMap. Неофициальный проект; официальные предупреждения даёт DWD.'},
  en:{temp:'Temperature',precip:'Precipitation',wind:'Wind',pressure:'Pressure',radar:'Rain radar',vh:'Valley vs hills',
   vhInfo:'Wuppertal sits in the narrow Wupper valley (Elberfeld, Barmen: about 150–200 m) surrounded by hills (Ronsdorf, Cronenberg, Küllenhahn: about 250–330 m). Every 100 m of height is on average about 0.6 °C colder and windier, and in frost it snows up top while it still rains below. This block compares the points in the valley with those on the hills.',
   pTitle:'Pressure over Europe',
@@ -133,9 +139,10 @@ const T = {
   stale:'Data is older than {h} hours.',live:'Data loaded directly from Open-Meteo (weather.json missing or outdated).',
   demoGrid:'Demo pressure field (synthetic). Real data appears once grid.json exists (run the “Update weather” action).',
   noGrid:'Pressure data could not be loaded.',
-  radarErr:'Radar failed to load (DWD service or layer name).',
+  radarErr:'Radar failed to load (DWD service or layer name). Layer list: maps.dwd.de/geoserver/dwd/wms?service=WMS&request=GetCapabilities',
+  radInfo:'Rain radar (DWD): coloured areas show where it is raining or snowing right now; the stronger the colour, the heavier the precipitation. No colour means dry.',
   upd:'Updated',
-  foot:'Model forecast, not a measurement. Data: DWD ICON via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Map: © OpenStreetMap, © CARTO. Unofficial project; official warnings come from DWD.'}
+  foot:'Model forecast, not a measurement. Data: DWD ICON via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Map: © OpenStreetMap. Unofficial project; official warnings come from DWD.'}
 };
 const LOC = {de:'de-DE',ru:'ru-RU',en:'en-GB'};
 let lang = 'de', metric = 'temp', DATA = null, STATE = '', GRID = null, GRIDSTATE = '';
@@ -189,12 +196,18 @@ async function loadGrid(){
 /* ---- Karte ---- */
 const map=L.map('map').setView([51.255,7.15],12);
 const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
-const dark=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-  {maxZoom:12,subdomains:'abcd',attribution:'© OpenStreetMap, © CARTO'});
-const radar=L.tileLayer.wms(RADAR_URL,{layers:RADAR_LAYER,format:'image/png',transparent:true,version:'1.3.0',
+/* dunkle Variante: dieselben OSM-Kacheln (ohne API-Schluessel), per CSS-Filter abgedunkelt */
+const dark=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {maxZoom:12,className:'dark-tiles',attribution:'© OpenStreetMap'});
+const radar=L.tileLayer.wms(RADAR_URL,{layers:RADAR_LAYERS[0],format:'image/png',transparent:true,version:'1.3.0',
   opacity:0.65,attribution:'Radar © DWD'});
-let radarFail=0;
-radar.on('tileerror',()=>{if(++radarFail===3)showMsg(T[lang].radarErr)});
+let radarFail=0,radarIdx=0;
+radar.on('tileerror',()=>{
+  if(++radarFail<3)return;
+  radarFail=0;
+  if(radarIdx<RADAR_LAYERS.length-1){radarIdx++;radar.setParams({layers:RADAR_LAYERS[radarIdx]})}
+  else showMsg(T[lang].radarErr);
+});
 radar.on('tileload',()=>{radarFail=0});
 const markers=L.layerGroup().addTo(map);
 const wupp=L.circleMarker([51.256,7.15],{radius:5,color:'#fff',weight:2,fillColor:'#1f6feb',fillOpacity:1});
@@ -299,6 +312,7 @@ function texts(){
   document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
   $('sec-city').classList.toggle('hide',eu);$('sec-eu').classList.toggle('hide',!eu);
   $('tbar').classList.toggle('hide',!eu);$('radlab').classList.toggle('hide',eu);
+  $('radinfo').classList.toggle('hide',eu||!$('radar').checked);
   pv.opts.hl=[t.hi,t.lo];
   if(eu&&GRID){$('tlabel').textContent=fmtTime(pv.t);pv.redraw()}
   let f=t.foot,u=eu?(GRID&&GRIDSTATE!=='demo'?GRID.updated:null):(DATA&&STATE!=='demo'?DATA.updated:null);
@@ -315,6 +329,7 @@ document.querySelector('.lang').onclick=e=>{const l=e.target.dataset.l;if(l){lan
 $('radar').onchange=e=>{
   if(metric==='pressure')return;
   if(e.target.checked){radarFail=0;radar.addTo(map)}else map.removeLayer(radar);
+  texts();
 };
 radar.addTo(map);
 texts();drawLegend();
