@@ -15,17 +15,19 @@ h1{font-size:18px;margin:0}
 .lang button{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:3px 8px;border-radius:6px;margin-left:4px}
 .lang button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 14px 8px}
+.seg{display:flex;flex-wrap:wrap}
 .seg button{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:7px 12px;margin-right:-1px;font-size:14px}
 .seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;margin-right:0}
 .seg button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 label.rad{margin-left:auto;display:flex;gap:6px;align-items:center}
-#map{height:56vh;min-height:340px;border-block:1px solid var(--line)}
+#map{height:58vh;min-height:360px;border-block:1px solid var(--line)}
 .pin{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 1px 4px #0006}
 .pin.hills{border-radius:8px;border-color:#222}
 .msg{margin:8px 14px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#664d03;font-size:13px}
-.msg.hide{display:none}
+.hide{display:none!important}
 section{padding:12px 14px}
-h2{font-size:16px;margin:0 0 8px}
+h2{font-size:16px;margin:0 0 6px}
+.info{margin:0 0 10px;font-size:13px;color:var(--mut)}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
 .card h3{margin:0 0 6px;font-size:14px;color:var(--mut);font-weight:600}
@@ -36,74 +38,108 @@ h2{font-size:16px;margin:0 0 8px}
 footer{padding:4px 14px 24px;font-size:12px;color:var(--mut)}
 .legend{height:8px;border-radius:4px;margin:4px 14px 0}
 .lgl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin:2px 14px 6px}
+.tbar{display:flex;align-items:center;gap:10px;padding:4px 14px 8px}
+.tbar button{width:40px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:16px}
+.tbar input{flex:1;min-width:0}
+.tbar span{min-width:88px;text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.leaflet-tooltip.wup{background:#1f6feb;color:#fff;border:0;font-weight:600}
 </style>
 </head>
 <body>
 <header>
-  <h1 id="t-title">Wuppertal Wetter</h1>
+  <h1>Wuppertal Wetter</h1>
   <div class="lang"><button data-l="de">DE</button><button data-l="ru">RU</button><button data-l="en">EN</button></div>
 </header>
 <div class="ctl">
   <div class="seg" id="seg">
-    <button data-m="temp"></button><button data-m="precip"></button><button data-m="wind"></button>
+    <button data-m="temp"></button><button data-m="precip"></button><button data-m="wind"></button><button data-m="pressure"></button>
   </div>
-  <label class="rad"><input type="checkbox" id="radar" checked><span id="t-radar"></span></label>
+  <label class="rad" id="radlab"><input type="checkbox" id="radar" checked><span data-t="radar"></span></label>
 </div>
 <div id="legend" class="legend"></div>
 <div class="lgl"><span id="lg-a"></span><span id="lg-b"></span></div>
+<div id="tbar" class="tbar hide">
+  <button id="play" type="button">▶</button>
+  <input type="range" id="tslider" min="0" max="16" step="0.01" value="0">
+  <span id="tlabel"></span>
+</div>
 <div id="map"></div>
 <div id="msg" class="msg hide"></div>
-<section>
-  <h2 id="t-vh"></h2>
+<section id="sec-city">
+  <h2 data-t="vh"></h2>
+  <p class="info" data-t="vhInfo"></p>
   <div class="cards">
     <div class="card" id="c-valley"></div>
     <div class="card" id="c-hills"></div>
   </div>
   <div class="diff" id="diff"></div>
 </section>
+<section id="sec-eu" class="hide">
+  <h2 data-t="pTitle"></h2>
+  <p class="info" data-t="pInfo"></p>
+</section>
 <footer id="foot"></footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="pressure.js"></script>
 <script>
 /* ---- Einstellungen ---- */
 const RADAR_URL = 'https://maps.dwd.de/geoserver/dwd/wms';
 const RADAR_LAYER = 'dwd:Niederschlagsradar';   // falls der Radar nicht erscheint: Layername hier aendern
 const STALE_HOURS = 3;
+const REFRESH_MIN = 10;
 
 /* ---- Texte ---- */
 const T = {
- de:{temp:'Temperatur',precip:'Niederschlag',wind:'Wind',radar:'Regenradar',vh:'Tal gegen Höhen',
-  valley:'Tal',hills:'Höhen',avgT:'Temperatur Ø',avgW:'Wind Ø',avgP:'Niederschlag Ø',pts:'Punkte',
+ de:{temp:'Temperatur',precip:'Niederschlag',wind:'Wind',pressure:'Luftdruck',radar:'Regenradar',vh:'Tal gegen Höhen',
+  vhInfo:'Wuppertal liegt im engen Tal der Wupper (Elberfeld, Barmen: etwa 150–200 m), ringsum liegen Höhenzüge (Ronsdorf, Cronenberg, Küllenhahn: etwa 250–330 m). Pro 100 m Höhe ist es im Schnitt rund 0,6 °C kälter und windiger, und bei Frost fällt oben Schnee, während es unten noch regnet. Hier werden die Punkte im Tal mit denen auf den Höhen verglichen.',
+  pTitle:'Luftdruck über Europa',
+  pInfo:'Farbfläche: Luftdruck auf Meereshöhe. Weiße Linien: Isobaren (alle 4 hPa). H und T markieren Hoch- und Tiefdruckgebiete, die weißen Striche zeigen den Wind. Tiefs bringen meist Wolken, Wind und Niederschlag, Hochs eher ruhiges, trockenes Wetter. Mit dem Regler siehst du die nächsten 48 Stunden.',
+  hi:'H',lo:'T',wupp:'Wuppertal',
+  valley:'Tal',hills:'Höhen',avgW:'Wind Ø',avgP:'Niederschlag Ø',pts:'Punkte',
   diff:'Höhen minus Tal',elev:'Höhe (Modell)',feels:'Gefühlt',gust:'Böen',
-  snow:'Im Tal Regen oder Grenzbereich, oben Frost: auf den Höhen kann es schneien oder glatt werden.',
-  same:'Aktuell kaum Unterschied beim Niederschlag.',
+  snow:'Im Tal Regen oder knapp über 0 °C, oben Frost: auf den Höhen kann es schneien oder glatt werden.',
   demo:'Demo-Daten (synthetisch). Echte Werte erscheinen, sobald weather.json vorliegt oder Open-Meteo erreichbar ist.',
-  stale:'Daten sind älter als {h} Stunden.',live:'Live-Abfrage bei Open-Meteo (weather.json nicht gefunden).',
+  stale:'Daten sind älter als {h} Stunden.',live:'Daten direkt von Open-Meteo geladen (weather.json fehlt oder ist veraltet).',
+  demoGrid:'Demo-Druckfeld (synthetisch). Echte Daten erscheinen, sobald grid.json vorliegt (GitHub-Action „Update weather“ starten).',
+  noGrid:'Druckdaten konnten nicht geladen werden.',
   radarErr:'Radar konnte nicht geladen werden (DWD-Dienst oder Layername).',
   upd:'Stand',
-  foot:'Modellprognose, keine Messung. Daten: DWD ICON-D2 via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Karte: © OpenStreetMap. Inoffizielles Projekt; amtliche Warnungen gibt der DWD.'},
- ru:{temp:'Температура',precip:'Осадки',wind:'Ветер',radar:'Радар дождя',vh:'Долина против холмов',
-  valley:'Долина',hills:'Холмы',avgT:'Температура, ср.',avgW:'Ветер, ср.',avgP:'Осадки, ср.',pts:'точек',
+  foot:'Modellprognose, keine Messung. Daten: DWD ICON via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Karte: © OpenStreetMap, © CARTO. Inoffizielles Projekt; amtliche Warnungen gibt der DWD.'},
+ ru:{temp:'Температура',precip:'Осадки',wind:'Ветер',pressure:'Давление',radar:'Радар дождя',vh:'Долина против холмов',
+  vhInfo:'Вупперталь лежит в узкой долине реки Вуппер (Эльберфельд, Бармен: около 150–200 м), а вокруг холмы (Ронсдорф, Кроненберг, Кюленхан: около 250–330 м). На каждые 100 м высоты в среднем примерно на 0,6 °C холоднее и ветреннее, а при морозе наверху идёт снег, пока внизу ещё дождь. Здесь сравниваются точки в долине и на холмах.',
+  pTitle:'Давление над Европой',
+  pInfo:'Цвет: давление, приведённое к уровню моря. Белые линии: изобары (через 4 гПа). В и Н отмечают области высокого и низкого давления, белые штрихи показывают ветер. Низкое давление чаще приносит облака, ветер и осадки, высокое: спокойную сухую погоду. Ползунок показывает ближайшие 48 часов.',
+  hi:'В',lo:'Н',wupp:'Вупперталь',
+  valley:'Долина',hills:'Холмы',avgW:'Ветер, ср.',avgP:'Осадки, ср.',pts:'точек',
   diff:'Холмы минус долина',elev:'Высота (модель)',feels:'Ощущается',gust:'Порывы',
-  snow:'В долине дождь или около нуля, на холмах мороз: наверху возможен снег или гололёд.',
-  same:'Сейчас почти нет разницы по осадкам.',
+  snow:'В долине дождь или чуть выше 0 °C, на холмах мороз: наверху возможен снег или гололёд.',
   demo:'Демо-данные (синтетические). Реальные значения появятся, когда будет weather.json или откроется Open-Meteo.',
-  stale:'Данные старше {h} ч.',live:'Живой запрос к Open-Meteo (weather.json не найден).',
+  stale:'Данные старше {h} ч.',live:'Данные загружены напрямую из Open-Meteo (weather.json нет или он устарел).',
+  demoGrid:'Демо-поле давления (синтетическое). Реальные данные появятся, когда будет grid.json (запустите Action «Update weather»).',
+  noGrid:'Не удалось загрузить данные о давлении.',
   radarErr:'Радар не загрузился (сервис DWD или имя слоя).',
   upd:'Обновлено',
-  foot:'Модельный прогноз, не измерение. Данные: DWD ICON-D2 через Open-Meteo.com (CC BY 4.0). Радар: Deutscher Wetterdienst. Карта: © OpenStreetMap. Неофициальный проект; официальные предупреждения даёт DWD.'},
- en:{temp:'Temperature',precip:'Precipitation',wind:'Wind',radar:'Rain radar',vh:'Valley vs hills',
-  valley:'Valley',hills:'Hills',avgT:'Temperature avg',avgW:'Wind avg',avgP:'Precipitation avg',pts:'points',
+  foot:'Модельный прогноз, не измерение. Данные: DWD ICON через Open-Meteo.com (CC BY 4.0). Радар: Deutscher Wetterdienst. Карта: © OpenStreetMap, © CARTO. Неофициальный проект; официальные предупреждения даёт DWD.'},
+ en:{temp:'Temperature',precip:'Precipitation',wind:'Wind',pressure:'Pressure',radar:'Rain radar',vh:'Valley vs hills',
+  vhInfo:'Wuppertal sits in the narrow Wupper valley (Elberfeld, Barmen: about 150–200 m) surrounded by hills (Ronsdorf, Cronenberg, Küllenhahn: about 250–330 m). Every 100 m of height is on average about 0.6 °C colder and windier, and in frost it snows up top while it still rains below. This block compares the points in the valley with those on the hills.',
+  pTitle:'Pressure over Europe',
+  pInfo:'Colour: sea-level pressure. White lines: isobars (every 4 hPa). H and L mark high- and low-pressure systems, the white streaks show the wind. Lows usually bring cloud, wind and rain, highs calmer, drier weather. The slider shows the next 48 hours.',
+  hi:'H',lo:'L',wupp:'Wuppertal',
+  valley:'Valley',hills:'Hills',avgW:'Wind avg',avgP:'Precipitation avg',pts:'points',
   diff:'Hills minus valley',elev:'Elevation (model)',feels:'Feels like',gust:'Gusts',
-  snow:'Rain or near zero in the valley, frost on the hills: snow or ice possible up top.',
-  same:'Little difference in precipitation right now.',
+  snow:'Rain or just above 0 °C in the valley, frost on the hills: snow or ice possible up top.',
   demo:'Demo data (synthetic). Real values appear once weather.json exists or Open-Meteo is reachable.',
-  stale:'Data is older than {h} hours.',live:'Live request to Open-Meteo (weather.json not found).',
+  stale:'Data is older than {h} hours.',live:'Data loaded directly from Open-Meteo (weather.json missing or outdated).',
+  demoGrid:'Demo pressure field (synthetic). Real data appears once grid.json exists (run the “Update weather” action).',
+  noGrid:'Pressure data could not be loaded.',
   radarErr:'Radar failed to load (DWD service or layer name).',
   upd:'Updated',
-  foot:'Model forecast, not a measurement. Data: DWD ICON-D2 via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Map: © OpenStreetMap. Unofficial project; official warnings come from DWD.'}
+  foot:'Model forecast, not a measurement. Data: DWD ICON via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Map: © OpenStreetMap, © CARTO. Unofficial project; official warnings come from DWD.'}
 };
-let lang = 'de', metric = 'temp', DATA = null, STATE = '';
+const LOC = {de:'de-DE',ru:'ru-RU',en:'en-GB'};
+let lang = 'de', metric = 'temp', DATA = null, STATE = '', GRID = null, GRIDSTATE = '';
+const $ = id => document.getElementById(id);
 
 /* ---- Farbskalen ---- */
 const M = {
@@ -112,7 +148,8 @@ const M = {
  precip:{unit:'mm',fmt:v=>v.toFixed(1),key:'precip',
   stops:[[0,'#eef2f5'],[0.1,'#a6d4ff'],[1,'#4a90e2'],[5,'#1e3a8a']]},
  wind:{unit:'km/h',fmt:v=>Math.round(v),key:'wind',
-  stops:[[0,'#e8f5e9'],[15,'#c5e1a5'],[30,'#ffd54f'],[50,'#ff8a65'],[80,'#c62828']]}
+  stops:[[0,'#e8f5e9'],[15,'#c5e1a5'],[30,'#ffd54f'],[50,'#ff8a65'],[80,'#c62828']]},
+ pressure:{unit:'hPa',stops:PF.STOPS}
 };
 const hex = h => [1,3,5].map(i=>parseInt(h.substr(i,2),16));
 function mix(a,b,t){const x=hex(a),y=hex(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}
@@ -123,38 +160,47 @@ function txt(c){const [r,g,b]=hex(c);return (0.299*r+0.587*g+0.114*b)>150?'#111'
 
 /* ---- Daten laden ---- */
 async function getJSON(u){const r=await fetch(u+'?t='+Date.now());if(!r.ok)throw new Error(u);return r.json()}
+async function fetchLive(pts){
+  const q=new URLSearchParams({latitude:pts.map(p=>p.lat).join(','),longitude:pts.map(p=>p.lon).join(','),
+    current:'temperature_2m,apparent_temperature,precipitation,wind_speed_10m,wind_gusts_10m',
+    wind_speed_unit:'kmh',timezone:'Europe/Berlin'});
+  let d=await (await fetch('https://api.open-meteo.com/v1/dwd-icon?'+q)).json();
+  if(!Array.isArray(d))d=[d];
+  if(d.length!==pts.length||!d[0].current)throw new Error('bad');
+  return {updated:new Date().toISOString(),points:d.map((x,i)=>({id:pts[i].id,elev:x.elevation,temp:x.current.temperature_2m,
+    feels:x.current.apparent_temperature,precip:x.current.precipitation,wind:x.current.wind_speed_10m,gust:x.current.wind_gusts_10m}))};
+}
 async function loadData(){
   const pts=(await getJSON('points.json')).points;
-  let w=null;
+  let w=null;STATE='';
   try{w=await getJSON('weather.json');STATE='file'}catch(e){}
-  if(!w){
-    try{
-      const q=new URLSearchParams({latitude:pts.map(p=>p.lat).join(','),longitude:pts.map(p=>p.lon).join(','),
-        current:'temperature_2m,apparent_temperature,precipitation,wind_speed_10m,wind_gusts_10m',
-        wind_speed_unit:'kmh',timezone:'Europe/Berlin'});
-      let d=await (await fetch('https://api.open-meteo.com/v1/dwd-icon?'+q)).json();
-      if(!Array.isArray(d))d=[d];
-      if(d.length!==pts.length||!d[0].current)throw new Error('bad');
-      w={updated:new Date().toISOString(),points:d.map((x,i)=>({id:pts[i].id,elev:x.elevation,temp:x.current.temperature_2m,
-        feels:x.current.apparent_temperature,precip:x.current.precipitation,wind:x.current.wind_speed_10m,gust:x.current.wind_gusts_10m}))};
-      STATE='live';
-    }catch(e){}
+  if(!w||(Date.now()-new Date(w.updated))>STALE_HOURS*3600e3){
+    try{w=await fetchLive(pts);STATE='live'}catch(e){}
   }
   if(!w){w=await getJSON('sample.json');STATE='demo'}
   const by=Object.fromEntries(w.points.map(p=>[p.id,p]));
   DATA={updated:w.updated,pts:pts.map(p=>({...p,...by[p.id]}))};
 }
+async function loadGrid(){
+  try{GRID=await getJSON('grid.json');GRIDSTATE='file'}
+  catch(e){try{GRID=await getJSON('sample_grid.json');GRIDSTATE='demo'}catch(e2){GRID=null;GRIDSTATE=''}}
+}
 
 /* ---- Karte ---- */
 const map=L.map('map').setView([51.255,7.15],12);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
+const dark=L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+  {maxZoom:12,subdomains:'abcd',attribution:'© OpenStreetMap, © CARTO'});
 const radar=L.tileLayer.wms(RADAR_URL,{layers:RADAR_LAYER,format:'image/png',transparent:true,version:'1.3.0',
   opacity:0.65,attribution:'Radar © DWD'});
 let radarFail=0;
 radar.on('tileerror',()=>{if(++radarFail===3)showMsg(T[lang].radarErr)});
 radar.on('tileload',()=>{radarFail=0});
 const markers=L.layerGroup().addTo(map);
-setInterval(()=>{if(map.hasLayer(radar))radar.setParams({_t:Date.now()})},5*60*1000);
+const wupp=L.circleMarker([51.256,7.15],{radius:5,color:'#fff',weight:2,fillColor:'#1f6feb',fillOpacity:1});
+const pv=new PF.PressureView(map);
+let cityBounds=null;
+setInterval(()=>{if(metric!=='pressure'&&map.hasLayer(radar))radar.setParams({_t:Date.now()})},5*60*1000);
 
 function drawMarkers(){
   markers.clearLayers();
@@ -168,10 +214,12 @@ function drawMarkers(){
      `<b>${p.name}</b> (${t[p.group]})<br>${t.temp}: ${p.temp} °C · ${t.feels}: ${p.feels} °C<br>`+
      `${t.precip}: ${p.precip} mm<br>${t.wind}: ${p.wind} km/h · ${t.gust}: ${p.gust} km/h<br>${t.elev}: ${p.elev!=null?Math.round(p.elev):'–'} m`);
   });
-  const s=M[metric].stops;
-  document.getElementById('legend').style.background='linear-gradient(90deg,'+s.map(x=>x[1]).join(',')+')';
-  document.getElementById('lg-a').textContent=s[0][0]+' '+m.unit;
-  document.getElementById('lg-b').textContent=s[s.length-1][0]+' '+m.unit;
+}
+function drawLegend(){
+  const m=M[metric],s=m.stops;
+  $('legend').style.background='linear-gradient(90deg,'+s.map(x=>x[1]).join(',')+')';
+  $('lg-a').textContent=s[0][0]+' '+m.unit;
+  $('lg-b').textContent=s[s.length-1][0]+' '+m.unit;
 }
 
 /* ---- Tal gegen Hoehen ---- */
@@ -184,47 +232,107 @@ function card(g,s){const t=T[lang];
    <div class="row"><span>${t.avgP}</span><b>${s.p.toFixed(1)} mm</b></div>`}
 function drawBlock(){
   const t=T[lang],v=stats('valley'),h=stats('hills');
-  document.getElementById('c-valley').innerHTML=card('valley',v);
-  document.getElementById('c-hills').innerHTML=card('hills',h);
+  $('c-valley').innerHTML=card('valley',v);
+  $('c-hills').innerHTML=card('hills',h);
   const sg=x=>(x>0?'+':'')+x.toFixed(1);
   let hint='';
   if(v.t>=1&&h.t<=0&&(v.p>0.05||h.p>0.05))hint=t.snow;
-  document.getElementById('diff').innerHTML=
+  $('diff').innerHTML=
    `<div><b>${t.diff}:</b> ${sg(h.t-v.t)} °C · ${sg(h.w-v.w)} km/h · ${sg(h.p-v.p)} mm</div>`+(hint?`<div class="hint">${hint}</div>`:'');
 }
 
+/* ---- Druck-Ansicht (Europa) ---- */
+function fmtTime(t){
+  const ts=GRID&&GRID.times;if(!ts||!ts.length)return '';
+  const i=Math.min(ts.length-1,Math.floor(t)),j=Math.min(ts.length-1,i+1),f=t-i;
+  const a=new Date(ts[i]).getTime(),b=new Date(ts[j]).getTime();
+  return new Date(a+(b-a)*f).toLocaleString(LOC[lang],{weekday:'short',hour:'2-digit',minute:'2-digit'});
+}
+function showTime(t){$('tslider').value=t;$('tlabel').textContent=fmtTime(t)}
+pv.onTick=showTime;
+async function enterEurope(){
+  map.removeLayer(osm);dark.addTo(map);map.removeLayer(markers);
+  if(map.hasLayer(radar))map.removeLayer(radar);
+  wupp.addTo(map).bindTooltip(T[lang].wupp,{permanent:true,direction:'right',offset:[6,0],className:'wup'});
+  map.setView([51,8],window.innerWidth<600?4:5,{animate:false});
+  if(!GRID)await loadGrid();
+  if(metric!=='pressure')return;
+  if(GRID){
+    pv.opts.hl=[T[lang].hi,T[lang].lo];
+    pv.setData(GRID);pv.show();
+    $('tslider').max=GRID.p.length-1;showTime(0);
+  }
+  statusMsg();
+}
+function leaveEurope(){
+  pv.hide();$('play').textContent='▶';
+  map.removeLayer(dark);osm.addTo(map);map.removeLayer(wupp);markers.addTo(map);
+  if($('radar').checked)radar.addTo(map);
+  if(cityBounds)map.fitBounds(cityBounds,{animate:false});else map.setView([51.255,7.15],12,{animate:false});
+}
+async function setMetric(m){
+  const was=metric;metric=m;
+  refresh();
+  if(m==='pressure'&&was!=='pressure')await enterEurope();
+  else if(m!=='pressure'&&was==='pressure'){leaveEurope();refresh()}
+}
+$('play').onclick=()=>{
+  if(pv.playing){pv.pause();$('play').textContent='▶'}else{pv.play();$('play').textContent='⏸'}
+};
+$('tslider').oninput=e=>{pv.pause();$('play').textContent='▶';const t=+e.target.value;pv.setTime(t);showTime(t);pv.redraw()};
+
 /* ---- UI ---- */
-function showMsg(s){const e=document.getElementById('msg');e.textContent=s;e.classList.toggle('hide',!s)}
+function showMsg(s){const e=$('msg');e.textContent=s;e.classList.toggle('hide',!s)}
 function statusMsg(){
   const t=T[lang];let s='';
-  if(STATE==='demo')s=t.demo;
+  if(metric==='pressure')s=!GRID?t.noGrid:GRIDSTATE==='demo'?t.demoGrid:'';
+  else if(STATE==='demo')s=t.demo;
   else if(STATE==='live')s=t.live;
   else if(DATA&&(Date.now()-new Date(DATA.updated))>STALE_HOURS*3600e3)s=t.stale.replace('{h}',STALE_HOURS);
   showMsg(s);
 }
 function texts(){
-  const t=T[lang];
+  const t=T[lang],eu=metric==='pressure';
   document.documentElement.lang=lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);
   document.querySelectorAll('#seg button').forEach(b=>{b.textContent=t[b.dataset.m];b.classList.toggle('on',b.dataset.m===metric)});
   document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
-  document.getElementById('t-radar').textContent=t.radar;
-  document.getElementById('t-vh').textContent=t.vh;
-  let f=t.foot;
-  if(DATA&&STATE!=='demo'){f=t.upd+': '+new Date(DATA.updated).toLocaleString(lang==='de'?'de-DE':lang==='ru'?'ru-RU':'en-GB')+'. '+f}
-  document.getElementById('foot').textContent=f;
+  $('sec-city').classList.toggle('hide',eu);$('sec-eu').classList.toggle('hide',!eu);
+  $('tbar').classList.toggle('hide',!eu);$('radlab').classList.toggle('hide',eu);
+  pv.opts.hl=[t.hi,t.lo];
+  if(eu&&GRID){$('tlabel').textContent=fmtTime(pv.t);pv.redraw()}
+  let f=t.foot,u=eu?(GRID&&GRIDSTATE!=='demo'?GRID.updated:null):(DATA&&STATE!=='demo'?DATA.updated:null);
+  if(u)f=t.upd+': '+new Date(u).toLocaleString(LOC[lang])+'. '+f;
+  $('foot').textContent=f;
 }
-function refresh(){texts();if(DATA){drawMarkers();drawBlock();statusMsg()}}
-document.getElementById('seg').onclick=e=>{const m=e.target.dataset.m;if(m){metric=m;refresh()}};
+function refresh(){
+  texts();drawLegend();
+  if(DATA){if(metric!=='pressure')drawMarkers();drawBlock()}
+  statusMsg();
+}
+$('seg').onclick=e=>{const m=e.target.dataset.m;if(m&&m!==metric)setMetric(m)};
 document.querySelector('.lang').onclick=e=>{const l=e.target.dataset.l;if(l){lang=l;refresh()}};
-document.getElementById('radar').onchange=e=>{
-  if(e.target.checked){radarFail=0;radar.addTo(map)}else{map.removeLayer(radar);}
+$('radar').onchange=e=>{
+  if(metric==='pressure')return;
+  if(e.target.checked){radarFail=0;radar.addTo(map)}else map.removeLayer(radar);
 };
 radar.addTo(map);
-texts();
+texts();drawLegend();
+
+/* ---- Start und automatische Aktualisierung ---- */
 loadData().then(()=>{
+  cityBounds=L.latLngBounds(DATA.pts.map(p=>[p.lat,p.lon])).pad(0.1);
+  if(metric!=='pressure')map.fitBounds(cityBounds);
   refresh();
-  map.fitBounds(L.latLngBounds(DATA.pts.map(p=>[p.lat,p.lon])).pad(0.1));
 }).catch(e=>showMsg('Fehler beim Laden der Daten: '+e.message));
+
+setInterval(async()=>{
+  try{
+    await loadData();
+    if(metric==='pressure'){await loadGrid();if(GRID){pv.setData(GRID,true);$('tslider').max=GRID.p.length-1}}
+    refresh();
+  }catch(e){}
+},REFRESH_MIN*60*1000);
 </script>
 </body>
 </html>
