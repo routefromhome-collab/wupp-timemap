@@ -34,8 +34,8 @@ def fetch(extra):
 
 try:
     data = fetch({"minutely_15": "precipitation", "forecast_minutely_15": 16})
-except (urllib.error.HTTPError, KeyError) as e:
-    print("minutely_15 nicht verfuegbar, weiter ohne:", e)
+except urllib.error.HTTPError as e:
+    print("Anfrage mit minutely_15 abgelehnt:", e.code, e.read()[:300], "- weiter ohne")
     data = fetch({})
 if len(data) != len(pts):
     sys.exit(f"Unerwartete Antwort: {len(data)} statt {len(pts)} Punkte")
@@ -55,9 +55,6 @@ def first_at_or_after(times, ref):
 out = []
 for p, d in zip(pts, data):
     c = d["current"]
-    h = d["hourly"]
-    i0 = first_at_or_after(h["time"], now_hour)
-    sl = slice(i0, i0 + 48)
     item = {
         "id": p["id"],
         "elev": d.get("elevation"),
@@ -69,26 +66,39 @@ for p, d in zip(pts, data):
         "code": c.get("weather_code"),
         "day": c.get("is_day"),
         "time": c["time"],
-        "hourly": {
+    }
+    # Zusatzdaten sind optional: fehlt etwas, bleibt der Rest trotzdem erhalten
+    try:
+        h = d["hourly"]
+        i0 = first_at_or_after(h["time"], now_hour)
+        sl = slice(i0, i0 + 48)
+        item["hourly"] = {
             "t": h["time"][sl],
             "temp": h["temperature_2m"][sl],
             "precip": h["precipitation"][sl],
             "code": h["weather_code"][sl],
             "gust": h["wind_gusts_10m"][sl],
-        },
-    }
-    m = d.get("minutely_15")
-    if m and m.get("time"):
-        j0 = first_at_or_after(m["time"], now_q)
-        item["nowcast"] = {"t": m["time"][j0:j0 + 8], "precip": m["precipitation"][j0:j0 + 8]}
-    dy = d["daily"]
-    item["daily"] = {
-        "t": dy["time"],
-        "tmax": dy["temperature_2m_max"],
-        "tmin": dy["temperature_2m_min"],
-        "precip": dy["precipitation_sum"],
-        "code": dy["weather_code"],
-    }
+        }
+    except KeyError as e:
+        print("hourly unvollstaendig:", e)
+    try:
+        m = d.get("minutely_15")
+        if m and m.get("time"):
+            j0 = first_at_or_after(m["time"], now_q)
+            item["nowcast"] = {"t": m["time"][j0:j0 + 8], "precip": m["precipitation"][j0:j0 + 8]}
+    except KeyError as e:
+        print("minutely_15 unvollstaendig:", e)
+    try:
+        dy = d["daily"]
+        item["daily"] = {
+            "t": dy["time"],
+            "tmax": dy["temperature_2m_max"],
+            "tmin": dy["temperature_2m_min"],
+            "precip": dy["precipitation_sum"],
+            "code": dy["weather_code"],
+        }
+    except KeyError as e:
+        print("daily unvollstaendig:", e)
     out.append(item)
 
 res = {
