@@ -2,352 +2,131 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Wuppertal Wetter</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
-:root{--bg:#f6f7f9;--fg:#1b1f24;--mut:#5d6773;--card:#fff;--line:#dde1e6;--acc:#1f6feb}
-@media(prefers-color-scheme:dark){:root{--bg:#14171a;--fg:#e8ebee;--mut:#9aa4af;--card:#1e2327;--line:#2f363c;--acc:#5aa2ff}}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
-header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;gap:8px}
-h1{font-size:18px;margin:0}
-.lang button{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:3px 8px;border-radius:6px;margin-left:4px}
-.lang button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
-.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:0 14px 8px}
-.seg{display:flex;flex-wrap:wrap}
-.seg button{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:7px 12px;margin-right:-1px;font-size:14px}
-.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;margin-right:0}
-.seg button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
-label.rad{margin-left:auto;display:flex;gap:6px;align-items:center}
-#map{height:58vh;min-height:360px;border-block:1px solid var(--line)}
-.pin{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 1px 4px #0006}
-.pin.hills{border-radius:8px;border-color:#222}
-.msg{margin:8px 14px;padding:8px 10px;border-radius:8px;background:#fff3cd;color:#664d03;font-size:13px}
+:root{--_bg:#eef0f3;--_card:#fff;--_fg:#16191d;--_mut:#6b7580;--_acc:#1f6feb}
+@media(prefers-color-scheme:dark){:root{--_bg:#0f1214;--_card:#1b1f23;--_fg:#e8ebee;--_mut:#98a3ae;--_acc:#5aa2ff}}
+:root{--bg:var(--tg-theme-secondary-bg-color,var(--_bg));--card:var(--tg-theme-bg-color,var(--_card));
+ --fg:var(--tg-theme-text-color,var(--_fg));--mut:var(--tg-theme-hint-color,var(--_mut));
+ --acc:var(--tg-theme-button-color,var(--_acc));--accfg:var(--tg-theme-button-text-color,#fff);
+ --line:rgba(128,128,128,.25)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:15px/1.4 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--fg);
+ padding:0 12px calc(24px + env(safe-area-inset-bottom))}
+button,select{font:inherit;color:inherit}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 0 8px}
+.picker{display:flex;gap:6px;flex:1;min-width:0}
+.picker select{flex:1;min-width:0;padding:8px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.ib{width:40px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-size:17px}
+.lang button{border:1px solid var(--line);background:var(--card);padding:6px 8px;border-radius:8px;margin-left:3px;font-size:13px}
+.lang button.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px;overflow:hidden}
+.card h2{font-size:13px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .hide{display:none!important}
-section{padding:12px 14px}
-h2{font-size:16px;margin:0 0 6px}
-.info{margin:0 0 10px;font-size:13px;color:var(--mut)}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
-.card h3{margin:0 0 6px;font-size:14px;color:var(--mut);font-weight:600}
-.big{font-size:26px;font-weight:700}
-.row{display:flex;justify-content:space-between;font-size:14px;margin-top:3px}
-.diff{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
-.hint{margin-top:8px;font-weight:600}
-footer{padding:4px 14px 24px;font-size:12px;color:var(--mut)}
-.legend{height:8px;border-radius:4px;margin:4px 14px 0}
-.lgl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin:2px 14px 6px}
-.tbar{display:flex;align-items:center;gap:10px;padding:4px 14px 8px}
-.tbar button{width:40px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font-size:16px}
+/* Hero */
+.hname{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700}
+.badge{font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--bg);color:var(--mut)}
+.hmain{display:flex;align-items:center;justify-content:space-between;margin:6px 0 2px}
+.htemp{font-size:76px;font-weight:200;line-height:1;letter-spacing:-2px}
+.hwx{text-align:right;font-size:15px}.hemo{font-size:46px;line-height:1.1}
+.hmeta{color:var(--mut);font-size:14px}
+.hvs{margin-top:8px;font-size:14px;font-weight:600}
+.alert{background:#fff3cd;color:#664d03;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+.alert a{color:inherit;font-weight:600}
+/* Nowcast */
+.nc-sum{font-weight:600;margin-bottom:10px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:64px}
+.bars i{flex:1;border-radius:4px 4px 2px 2px;background:var(--acc);min-height:3px}
+.bars i.z{background:var(--line)}
+.axis{display:flex;gap:6px;font-size:11px;color:var(--mut);margin-top:3px}.axis span{flex:1;text-align:center}
+/* Hourly */
+.hscroll{display:flex;gap:2px;overflow-x:auto;margin:0 -6px;padding:0 6px 4px;scrollbar-width:none}
+.hscroll::-webkit-scrollbar{display:none}
+.hh{flex:0 0 54px;text-align:center;font-size:13px}
+.hh b{display:block;font-size:16px;font-weight:600}.hh .e{font-size:22px;margin:4px 0}.hh .p{color:var(--acc);font-size:11px;min-height:14px}
+.hh .t0{color:var(--mut)}
+/* Daily */
+.dr{display:grid;grid-template-columns:52px 28px 34px 1fr 34px 50px;align-items:center;gap:6px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.dr:first-of-type{border-top:0}
+.dr .lo{color:var(--mut);text-align:right}.dr .pr{color:var(--acc);font-size:12px;text-align:right}
+.track{height:5px;border-radius:3px;background:var(--line);position:relative}
+.track i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#4aa3df,#f0a040)}
+/* Karte */
+.chips{display:flex;gap:6px;overflow-x:auto;margin:0 -2px 10px;padding:0 2px 2px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;padding:7px 13px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-size:14px;white-space:nowrap}
+.chip.on{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.legend{height:8px;border-radius:4px}
+.lgl{display:flex;justify-content:space-between;font-size:11px;color:var(--mut);margin:2px 0 8px}
+.tbar{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+.tbar button{width:40px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:16px}
 .tbar input{flex:1;min-width:0}
-.tbar span{min-width:88px;text-align:right;font-variant-numeric:tabular-nums;font-size:14px}
+.tbar span{min-width:92px;text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
+#map{height:360px;border-radius:14px;overflow:hidden}
+.msg{margin-top:8px;padding:8px 10px;border-radius:10px;background:#fff3cd;color:#664d03;font-size:13px}
+.info{margin:8px 0 0;font-size:13px;color:var(--mut)}
+.pin{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;border:2px solid #fff;box-shadow:0 1px 4px #0006}
+.pin.hills{border-radius:9px;border-color:#222}
+.pin.sel{outline:3px solid var(--acc,#1f6feb);outline-offset:2px}
 .dark-tiles{filter:invert(1) hue-rotate(180deg) grayscale(.6) brightness(.75) contrast(.95)}
 .leaflet-tooltip.wup{background:#1f6feb;color:#fff;border:0;font-weight:600}
+/* Tal/Hoehen */
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mini{background:var(--bg);border-radius:14px;padding:10px}
+.mini h3{margin:0 0 4px;font-size:13px;color:var(--mut);font-weight:600}
+.big{font-size:26px;font-weight:700}
+.row{display:flex;justify-content:space-between;font-size:13px;margin-top:3px}
+.diff{margin-top:10px;font-size:14px}.hint{margin-top:8px;font-weight:600}
+footer{padding:4px 2px;font-size:12px;color:var(--mut)}
 </style>
 </head>
 <body>
-<header>
-  <h1>Wuppertal Wetter</h1>
+<header class="top">
+  <div class="picker">
+    <select id="dist" aria-label="District"></select>
+    <button class="ib" id="loc" type="button">📍</button>
+  </div>
   <div class="lang"><button data-l="de">DE</button><button data-l="ru">RU</button><button data-l="en">EN</button></div>
 </header>
-<div class="ctl">
-  <div class="seg" id="seg">
-    <button data-m="temp"></button><button data-m="precip"></button><button data-m="wind"></button><button data-m="pressure"></button>
+
+<section class="card" id="hero"></section>
+<div id="alert" class="alert hide"></div>
+
+<section class="card" id="nc-card"><h2 data-t="nc"></h2><div class="nc-sum" id="nc-sum"></div><div class="bars" id="nc-bars"></div><div class="axis" id="nc-axis"></div></section>
+<section class="card" id="hr-card"><h2 data-t="hourly"></h2><div class="hscroll" id="hourly"></div></section>
+
+<section class="card">
+  <div class="chips" id="chips">
+    <button class="chip" data-m="temp" data-t="temp"></button>
+    <button class="chip" data-m="precip" data-t="precip"></button>
+    <button class="chip" data-m="wind" data-t="wind"></button>
+    <button class="chip" data-m="pressure" data-t="pressure"></button>
+    <button class="chip" id="radchip" data-t="radar"></button>
   </div>
-  <label class="rad" id="radlab"><input type="checkbox" id="radar" checked><span data-t="radar"></span></label>
-</div>
-<div id="legend" class="legend"></div>
-<div class="lgl"><span id="lg-a"></span><span id="lg-b"></span></div>
-<div id="tbar" class="tbar hide">
-  <button id="play" type="button">▶</button>
-  <input type="range" id="tslider" min="0" max="16" step="0.01" value="0">
-  <span id="tlabel"></span>
-</div>
-<div id="map"></div>
-<div id="msg" class="msg hide"></div>
-<p id="radinfo" class="info" style="margin:8px 14px 0" data-t="radInfo"></p>
-<section id="sec-city">
+  <div id="legend" class="legend"></div>
+  <div class="lgl"><span id="lg-a"></span><span id="lg-b"></span></div>
+  <div id="rbar" class="tbar hide"><button id="rplay" type="button">▶</button><input type="range" id="rslider" min="0" max="1" step="1" value="0"><span id="rlabel"></span></div>
+  <div id="tbar" class="tbar hide"><button id="play" type="button">▶</button><input type="range" id="tslider" min="0" max="16" step="0.01" value="0"><span id="tlabel"></span></div>
+  <div id="map"></div>
+  <div id="msg" class="msg hide"></div>
+  <p class="info" id="mapinfo"></p>
+</section>
+
+<section class="card" id="vh-card">
   <h2 data-t="vh"></h2>
-  <p class="info" data-t="vhInfo"></p>
-  <div class="cards">
-    <div class="card" id="c-valley"></div>
-    <div class="card" id="c-hills"></div>
-  </div>
+  <p class="info" style="margin:0 0 10px" data-t="vhInfo"></p>
+  <div class="cards"><div class="mini" id="c-valley"></div><div class="mini" id="c-hills"></div></div>
   <div class="diff" id="diff"></div>
 </section>
-<section id="sec-eu" class="hide">
-  <h2 data-t="pTitle"></h2>
-  <p class="info" data-t="pInfo"></p>
-</section>
+
+<section class="card" id="dy-card"><h2 data-t="daily"></h2><div id="daily"></div></section>
 <footer id="foot"></footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="pressure.js"></script>
-<script>
-/* ---- Einstellungen ---- */
-const RADAR_URL = 'https://maps.dwd.de/geoserver/dwd/wms';
-/* Kandidaten fuer den Radar-Layer beim DWD; die Seite probiert sie der Reihe nach durch.
-   Echte Liste: https://maps.dwd.de/geoserver/dwd/wms?service=WMS&request=GetCapabilities */
-const RADAR_LAYERS = ['dwd:Niederschlagsradar', 'dwd:RX-Produkt', 'dwd:WN-Produkt'];
-const STALE_HOURS = 3;
-const REFRESH_MIN = 10;
-
-/* ---- Texte ---- */
-const T = {
- de:{temp:'Temperatur',precip:'Niederschlag',wind:'Wind',pressure:'Luftdruck',radar:'Regenradar',vh:'Tal gegen Höhen',
-  vhInfo:'Wuppertal liegt im engen Tal der Wupper (Elberfeld, Barmen: etwa 150–200 m), ringsum liegen Höhenzüge (Ronsdorf, Cronenberg, Küllenhahn: etwa 250–330 m). Pro 100 m Höhe ist es im Schnitt rund 0,6 °C kälter und windiger, und bei Frost fällt oben Schnee, während es unten noch regnet. Hier werden die Punkte im Tal mit denen auf den Höhen verglichen.',
-  pTitle:'Luftdruck über Europa',
-  pInfo:'Farbfläche: Luftdruck auf Meereshöhe. Weiße Linien: Isobaren (alle 4 hPa). H und T markieren Hoch- und Tiefdruckgebiete, die weißen Striche zeigen den Wind. Tiefs bringen meist Wolken, Wind und Niederschlag, Hochs eher ruhiges, trockenes Wetter. Mit dem Regler siehst du die nächsten 48 Stunden.',
-  hi:'H',lo:'T',wupp:'Wuppertal',
-  valley:'Tal',hills:'Höhen',avgW:'Wind Ø',avgP:'Niederschlag Ø',pts:'Punkte',
-  diff:'Höhen minus Tal',elev:'Höhe (Modell)',feels:'Gefühlt',gust:'Böen',
-  snow:'Im Tal Regen oder knapp über 0 °C, oben Frost: auf den Höhen kann es schneien oder glatt werden.',
-  demo:'Demo-Daten (synthetisch). Echte Werte erscheinen, sobald weather.json vorliegt oder Open-Meteo erreichbar ist.',
-  stale:'Daten sind älter als {h} Stunden.',live:'Daten direkt von Open-Meteo geladen (weather.json fehlt oder ist veraltet).',
-  demoGrid:'Demo-Druckfeld (synthetisch). Echte Daten erscheinen, sobald grid.json vorliegt (GitHub-Action „Update weather“ starten).',
-  noGrid:'Druckdaten konnten nicht geladen werden.',
-  radarErr:'Radar konnte nicht geladen werden (DWD-Dienst oder Layername). Layer-Liste: maps.dwd.de/geoserver/dwd/wms?service=WMS&request=GetCapabilities',
-  radInfo:'Regenradar (DWD): farbige Flächen zeigen, wo es gerade regnet oder schneit; je kräftiger die Farbe, desto stärker der Niederschlag. Keine Farbe heißt trocken.',
-  upd:'Stand',
-  foot:'Modellprognose, keine Messung. Daten: DWD ICON via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Karte: © OpenStreetMap. Inoffizielles Projekt; amtliche Warnungen gibt der DWD.'},
- ru:{temp:'Температура',precip:'Осадки',wind:'Ветер',pressure:'Давление',radar:'Радар дождя',vh:'Долина против холмов',
-  vhInfo:'Вупперталь лежит в узкой долине реки Вуппер (Эльберфельд, Бармен: около 150–200 м), а вокруг холмы (Ронсдорф, Кроненберг, Кюленхан: около 250–330 м). На каждые 100 м высоты в среднем примерно на 0,6 °C холоднее и ветреннее, а при морозе наверху идёт снег, пока внизу ещё дождь. Здесь сравниваются точки в долине и на холмах.',
-  pTitle:'Давление над Европой',
-  pInfo:'Цвет: давление, приведённое к уровню моря. Белые линии: изобары (через 4 гПа). В и Н отмечают области высокого и низкого давления, белые штрихи показывают ветер. Низкое давление чаще приносит облака, ветер и осадки, высокое: спокойную сухую погоду. Ползунок показывает ближайшие 48 часов.',
-  hi:'В',lo:'Н',wupp:'Вупперталь',
-  valley:'Долина',hills:'Холмы',avgW:'Ветер, ср.',avgP:'Осадки, ср.',pts:'точек',
-  diff:'Холмы минус долина',elev:'Высота (модель)',feels:'Ощущается',gust:'Порывы',
-  snow:'В долине дождь или чуть выше 0 °C, на холмах мороз: наверху возможен снег или гололёд.',
-  demo:'Демо-данные (синтетические). Реальные значения появятся, когда будет weather.json или откроется Open-Meteo.',
-  stale:'Данные старше {h} ч.',live:'Данные загружены напрямую из Open-Meteo (weather.json нет или он устарел).',
-  demoGrid:'Демо-поле давления (синтетическое). Реальные данные появятся, когда будет grid.json (запустите Action «Update weather»).',
-  noGrid:'Не удалось загрузить данные о давлении.',
-  radarErr:'Радар не загрузился (сервис DWD или имя слоя). Список слоёв: maps.dwd.de/geoserver/dwd/wms?service=WMS&request=GetCapabilities',
-  radInfo:'Радар осадков (DWD): цветные пятна показывают, где сейчас идёт дождь или снег; чем ярче цвет, тем сильнее осадки. Нет цвета: сухо.',
-  upd:'Обновлено',
-  foot:'Модельный прогноз, не измерение. Данные: DWD ICON через Open-Meteo.com (CC BY 4.0). Радар: Deutscher Wetterdienst. Карта: © OpenStreetMap. Неофициальный проект; официальные предупреждения даёт DWD.'},
- en:{temp:'Temperature',precip:'Precipitation',wind:'Wind',pressure:'Pressure',radar:'Rain radar',vh:'Valley vs hills',
-  vhInfo:'Wuppertal sits in the narrow Wupper valley (Elberfeld, Barmen: about 150–200 m) surrounded by hills (Ronsdorf, Cronenberg, Küllenhahn: about 250–330 m). Every 100 m of height is on average about 0.6 °C colder and windier, and in frost it snows up top while it still rains below. This block compares the points in the valley with those on the hills.',
-  pTitle:'Pressure over Europe',
-  pInfo:'Colour: sea-level pressure. White lines: isobars (every 4 hPa). H and L mark high- and low-pressure systems, the white streaks show the wind. Lows usually bring cloud, wind and rain, highs calmer, drier weather. The slider shows the next 48 hours.',
-  hi:'H',lo:'L',wupp:'Wuppertal',
-  valley:'Valley',hills:'Hills',avgW:'Wind avg',avgP:'Precipitation avg',pts:'points',
-  diff:'Hills minus valley',elev:'Elevation (model)',feels:'Feels like',gust:'Gusts',
-  snow:'Rain or just above 0 °C in the valley, frost on the hills: snow or ice possible up top.',
-  demo:'Demo data (synthetic). Real values appear once weather.json exists or Open-Meteo is reachable.',
-  stale:'Data is older than {h} hours.',live:'Data loaded directly from Open-Meteo (weather.json missing or outdated).',
-  demoGrid:'Demo pressure field (synthetic). Real data appears once grid.json exists (run the “Update weather” action).',
-  noGrid:'Pressure data could not be loaded.',
-  radarErr:'Radar failed to load (DWD service or layer name). Layer list: maps.dwd.de/geoserver/dwd/wms?service=WMS&request=GetCapabilities',
-  radInfo:'Rain radar (DWD): coloured areas show where it is raining or snowing right now; the stronger the colour, the heavier the precipitation. No colour means dry.',
-  upd:'Updated',
-  foot:'Model forecast, not a measurement. Data: DWD ICON via Open-Meteo.com (CC BY 4.0). Radar: Deutscher Wetterdienst. Map: © OpenStreetMap. Unofficial project; official warnings come from DWD.'}
-};
-const LOC = {de:'de-DE',ru:'ru-RU',en:'en-GB'};
-let lang = 'de', metric = 'temp', DATA = null, STATE = '', GRID = null, GRIDSTATE = '';
-const $ = id => document.getElementById(id);
-
-/* ---- Farbskalen ---- */
-const M = {
- temp:{unit:'°C',fmt:v=>Math.round(v),key:'temp',
-  stops:[[-10,'#3b4cc0'],[0,'#6fa8dc'],[5,'#9fd3c7'],[10,'#f4e37a'],[15,'#f4b860'],[20,'#e8743b'],[30,'#b40426']]},
- precip:{unit:'mm',fmt:v=>v.toFixed(1),key:'precip',
-  stops:[[0,'#eef2f5'],[0.1,'#a6d4ff'],[1,'#4a90e2'],[5,'#1e3a8a']]},
- wind:{unit:'km/h',fmt:v=>Math.round(v),key:'wind',
-  stops:[[0,'#e8f5e9'],[15,'#c5e1a5'],[30,'#ffd54f'],[50,'#ff8a65'],[80,'#c62828']]},
- pressure:{unit:'hPa',stops:PF.STOPS}
-};
-const hex = h => [1,3,5].map(i=>parseInt(h.substr(i,2),16));
-function mix(a,b,t){const x=hex(a),y=hex(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}
-function col(m,v){const s=M[m].stops;if(v<=s[0][0])return s[0][1];
- for(let i=1;i<s.length;i++)if(v<=s[i][0])return mix(s[i-1][1],s[i][1],(v-s[i-1][0])/(s[i][0]-s[i-1][0]));
- return s[s.length-1][1]}
-function txt(c){const [r,g,b]=hex(c);return (0.299*r+0.587*g+0.114*b)>150?'#111':'#fff'}
-
-/* ---- Daten laden ---- */
-async function getJSON(u){const r=await fetch(u+'?t='+Date.now());if(!r.ok)throw new Error(u);return r.json()}
-async function fetchLive(pts){
-  const q=new URLSearchParams({latitude:pts.map(p=>p.lat).join(','),longitude:pts.map(p=>p.lon).join(','),
-    current:'temperature_2m,apparent_temperature,precipitation,wind_speed_10m,wind_gusts_10m',
-    wind_speed_unit:'kmh',timezone:'Europe/Berlin'});
-  let d=await (await fetch('https://api.open-meteo.com/v1/dwd-icon?'+q)).json();
-  if(!Array.isArray(d))d=[d];
-  if(d.length!==pts.length||!d[0].current)throw new Error('bad');
-  return {updated:new Date().toISOString(),points:d.map((x,i)=>({id:pts[i].id,elev:x.elevation,temp:x.current.temperature_2m,
-    feels:x.current.apparent_temperature,precip:x.current.precipitation,wind:x.current.wind_speed_10m,gust:x.current.wind_gusts_10m}))};
-}
-async function loadData(){
-  const pts=(await getJSON('points.json')).points;
-  let w=null;STATE='';
-  try{w=await getJSON('weather.json');STATE='file'}catch(e){}
-  if(!w||(Date.now()-new Date(w.updated))>STALE_HOURS*3600e3){
-    try{w=await fetchLive(pts);STATE='live'}catch(e){}
-  }
-  if(!w){w=await getJSON('sample.json');STATE='demo'}
-  const by=Object.fromEntries(w.points.map(p=>[p.id,p]));
-  DATA={updated:w.updated,pts:pts.map(p=>({...p,...by[p.id]}))};
-}
-async function loadGrid(){
-  try{GRID=await getJSON('grid.json');GRIDSTATE='file'}
-  catch(e){try{GRID=await getJSON('sample_grid.json');GRIDSTATE='demo'}catch(e2){GRID=null;GRIDSTATE=''}}
-}
-
-/* ---- Karte ---- */
-const map=L.map('map').setView([51.255,7.15],12);
-const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(map);
-/* dunkle Variante: dieselben OSM-Kacheln (ohne API-Schluessel), per CSS-Filter abgedunkelt */
-const dark=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-  {maxZoom:12,className:'dark-tiles',attribution:'© OpenStreetMap'});
-const radar=L.tileLayer.wms(RADAR_URL,{layers:RADAR_LAYERS[0],format:'image/png',transparent:true,version:'1.3.0',
-  opacity:0.65,attribution:'Radar © DWD'});
-let radarFail=0,radarIdx=0;
-radar.on('tileerror',()=>{
-  if(++radarFail<3)return;
-  radarFail=0;
-  if(radarIdx<RADAR_LAYERS.length-1){radarIdx++;radar.setParams({layers:RADAR_LAYERS[radarIdx]})}
-  else showMsg(T[lang].radarErr);
-});
-radar.on('tileload',()=>{radarFail=0});
-const markers=L.layerGroup().addTo(map);
-const wupp=L.circleMarker([51.256,7.15],{radius:5,color:'#fff',weight:2,fillColor:'#1f6feb',fillOpacity:1});
-const pv=new PF.PressureView(map);
-let cityBounds=null;
-setInterval(()=>{if(metric!=='pressure'&&map.hasLayer(radar))radar.setParams({_t:Date.now()})},5*60*1000);
-
-function drawMarkers(){
-  markers.clearLayers();
-  const m=M[metric],t=T[lang];
-  DATA.pts.forEach(p=>{
-    if(p[m.key]==null)return;
-    const c=col(metric,p[m.key]);
-    const icon=L.divIcon({className:'',iconSize:[34,34],
-      html:`<div class="pin ${p.group}" style="background:${c};color:${txt(c)}">${m.fmt(p[m.key])}</div>`});
-    L.marker([p.lat,p.lon],{icon}).addTo(markers).bindPopup(
-     `<b>${p.name}</b> (${t[p.group]})<br>${t.temp}: ${p.temp} °C · ${t.feels}: ${p.feels} °C<br>`+
-     `${t.precip}: ${p.precip} mm<br>${t.wind}: ${p.wind} km/h · ${t.gust}: ${p.gust} km/h<br>${t.elev}: ${p.elev!=null?Math.round(p.elev):'–'} m`);
-  });
-}
-function drawLegend(){
-  const m=M[metric],s=m.stops;
-  $('legend').style.background='linear-gradient(90deg,'+s.map(x=>x[1]).join(',')+')';
-  $('lg-a').textContent=s[0][0]+' '+m.unit;
-  $('lg-b').textContent=s[s.length-1][0]+' '+m.unit;
-}
-
-/* ---- Tal gegen Hoehen ---- */
-const avg=a=>a.reduce((s,v)=>s+v,0)/a.length;
-function stats(g){const a=DATA.pts.filter(p=>p.group===g&&p.temp!=null);
-  return{n:a.length,t:avg(a.map(p=>p.temp)),w:avg(a.map(p=>p.wind)),p:avg(a.map(p=>p.precip)),e:avg(a.map(p=>p.elev??0))}}
-function card(g,s){const t=T[lang];
-  return `<h3>${t[g]} · ${s.n} ${t.pts} · Ø ${Math.round(s.e)} m</h3><div class="big">${s.t.toFixed(1)} °C</div>
-   <div class="row"><span>${t.avgW}</span><b>${s.w.toFixed(0)} km/h</b></div>
-   <div class="row"><span>${t.avgP}</span><b>${s.p.toFixed(1)} mm</b></div>`}
-function drawBlock(){
-  const t=T[lang],v=stats('valley'),h=stats('hills');
-  $('c-valley').innerHTML=card('valley',v);
-  $('c-hills').innerHTML=card('hills',h);
-  const sg=x=>(x>0?'+':'')+x.toFixed(1);
-  let hint='';
-  if(v.t>=1&&h.t<=0&&(v.p>0.05||h.p>0.05))hint=t.snow;
-  $('diff').innerHTML=
-   `<div><b>${t.diff}:</b> ${sg(h.t-v.t)} °C · ${sg(h.w-v.w)} km/h · ${sg(h.p-v.p)} mm</div>`+(hint?`<div class="hint">${hint}</div>`:'');
-}
-
-/* ---- Druck-Ansicht (Europa) ---- */
-function fmtTime(t){
-  const ts=GRID&&GRID.times;if(!ts||!ts.length)return '';
-  const i=Math.min(ts.length-1,Math.floor(t)),j=Math.min(ts.length-1,i+1),f=t-i;
-  const a=new Date(ts[i]).getTime(),b=new Date(ts[j]).getTime();
-  return new Date(a+(b-a)*f).toLocaleString(LOC[lang],{weekday:'short',hour:'2-digit',minute:'2-digit'});
-}
-function showTime(t){$('tslider').value=t;$('tlabel').textContent=fmtTime(t)}
-pv.onTick=showTime;
-async function enterEurope(){
-  map.removeLayer(osm);dark.addTo(map);map.removeLayer(markers);
-  if(map.hasLayer(radar))map.removeLayer(radar);
-  wupp.addTo(map).bindTooltip(T[lang].wupp,{permanent:true,direction:'right',offset:[6,0],className:'wup'});
-  map.setView([51,8],window.innerWidth<600?4:5,{animate:false});
-  if(!GRID)await loadGrid();
-  if(metric!=='pressure')return;
-  if(GRID){
-    pv.opts.hl=[T[lang].hi,T[lang].lo];
-    pv.setData(GRID);pv.show();
-    $('tslider').max=GRID.p.length-1;showTime(0);
-  }
-  statusMsg();
-}
-function leaveEurope(){
-  pv.hide();$('play').textContent='▶';
-  map.removeLayer(dark);osm.addTo(map);map.removeLayer(wupp);markers.addTo(map);
-  if($('radar').checked)radar.addTo(map);
-  if(cityBounds)map.fitBounds(cityBounds,{animate:false});else map.setView([51.255,7.15],12,{animate:false});
-}
-async function setMetric(m){
-  const was=metric;metric=m;
-  refresh();
-  if(m==='pressure'&&was!=='pressure')await enterEurope();
-  else if(m!=='pressure'&&was==='pressure'){leaveEurope();refresh()}
-}
-$('play').onclick=()=>{
-  if(pv.playing){pv.pause();$('play').textContent='▶'}else{pv.play();$('play').textContent='⏸'}
-};
-$('tslider').oninput=e=>{pv.pause();$('play').textContent='▶';const t=+e.target.value;pv.setTime(t);showTime(t);pv.redraw()};
-
-/* ---- UI ---- */
-function showMsg(s){const e=$('msg');e.textContent=s;e.classList.toggle('hide',!s)}
-function statusMsg(){
-  const t=T[lang];let s='';
-  if(metric==='pressure')s=!GRID?t.noGrid:GRIDSTATE==='demo'?t.demoGrid:'';
-  else if(STATE==='demo')s=t.demo;
-  else if(STATE==='live')s=t.live;
-  else if(DATA&&(Date.now()-new Date(DATA.updated))>STALE_HOURS*3600e3)s=t.stale.replace('{h}',STALE_HOURS);
-  showMsg(s);
-}
-function texts(){
-  const t=T[lang],eu=metric==='pressure';
-  document.documentElement.lang=lang;
-  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);
-  document.querySelectorAll('#seg button').forEach(b=>{b.textContent=t[b.dataset.m];b.classList.toggle('on',b.dataset.m===metric)});
-  document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===lang));
-  $('sec-city').classList.toggle('hide',eu);$('sec-eu').classList.toggle('hide',!eu);
-  $('tbar').classList.toggle('hide',!eu);$('radlab').classList.toggle('hide',eu);
-  $('radinfo').classList.toggle('hide',eu||!$('radar').checked);
-  pv.opts.hl=[t.hi,t.lo];
-  if(eu&&GRID){$('tlabel').textContent=fmtTime(pv.t);pv.redraw()}
-  let f=t.foot,u=eu?(GRID&&GRIDSTATE!=='demo'?GRID.updated:null):(DATA&&STATE!=='demo'?DATA.updated:null);
-  if(u)f=t.upd+': '+new Date(u).toLocaleString(LOC[lang])+'. '+f;
-  $('foot').textContent=f;
-}
-function refresh(){
-  texts();drawLegend();
-  if(DATA){if(metric!=='pressure')drawMarkers();drawBlock()}
-  statusMsg();
-}
-$('seg').onclick=e=>{const m=e.target.dataset.m;if(m&&m!==metric)setMetric(m)};
-document.querySelector('.lang').onclick=e=>{const l=e.target.dataset.l;if(l){lang=l;refresh()}};
-$('radar').onchange=e=>{
-  if(metric==='pressure')return;
-  if(e.target.checked){radarFail=0;radar.addTo(map)}else map.removeLayer(radar);
-  texts();
-};
-radar.addTo(map);
-texts();drawLegend();
-
-/* ---- Start und automatische Aktualisierung ---- */
-loadData().then(()=>{
-  cityBounds=L.latLngBounds(DATA.pts.map(p=>[p.lat,p.lon])).pad(0.1);
-  if(metric!=='pressure')map.fitBounds(cityBounds);
-  refresh();
-}).catch(e=>showMsg('Fehler beim Laden der Daten: '+e.message));
-
-setInterval(async()=>{
-  try{
-    await loadData();
-    if(metric==='pressure'){await loadGrid();if(GRID){pv.setData(GRID,true);$('tslider').max=GRID.p.length-1}}
-    refresh();
-  }catch(e){}
-},REFRESH_MIN*60*1000);
-</script>
+<script src="app.js"></script>
 </body>
 </html>
