@@ -1,47 +1,30 @@
-
+# Ablegen als: .github/workflows/weather.yml
 name: Update weather
-
 on:
   schedule:
-    - cron: "7 * * * *"
-  workflow_dispatch:
-
+    - cron: "7 * * * *"   # stuendlich, Minute 7 (das Wettermodell rechnet ohnehin nur alle 3 h neu)
+  workflow_dispatch:       # manuell startbar (Actions -> Update weather -> Run workflow)
 permissions:
   contents: write
-
-concurrency:
-  group: weather-update
-  cancel-in-progress: false
-
 jobs:
   update:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Update weather data
+      - name: Stadtwerte (25 Punkte)
         run: python fetch_weather.py
-
-      - name: Commit and push
+      - name: Luftdruck-Raster (Europa)
+        if: always()
+        run: python fetch_grid.py
+      - name: Commit
+        if: always()
         run: |
           git config user.name "weather-bot"
           git config user.email "weather-bot@users.noreply.github.com"
-
-          git add weather.json
-
-          if git diff --staged --quiet; then
-            echo "No weather changes"
-          else
-            git commit -m "Update weather.json"
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi
+          git add -f weather.json grid.json
+          git diff --staged --quiet || git commit -m "Update weather data"
+          git pull --rebase -q || true
+          git push
