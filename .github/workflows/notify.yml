@@ -1,0 +1,31 @@
+# Ablegen als: .github/workflows/notify.yml
+# Einrichtung: Settings -> Secrets and variables -> Actions
+#   Secrets:    TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+#   Variables:  MINIAPP_URL (z. B. https://t.me/dowXbot/wetter), NOTIFY_LANGS (z. B. de,ru)
+name: Morning forecast
+on:
+  schedule:
+    - cron: "5 5 * * *"    # 7:05 Berlin im Sommer (MESZ)
+    - cron: "5 6 * * *"    # 7:05 Berlin im Winter (MEZ); das Skript sendet nur, wenn es 7 Uhr ist
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Test: jetzt senden"
+        default: "true"
+permissions:
+  contents: read
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python notify.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MINIAPP_URL: ${{ vars.MINIAPP_URL }}
+          NOTIFY_LANGS: ${{ vars.NOTIFY_LANGS }}
+          FORCE: ${{ inputs.force }}
