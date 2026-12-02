@@ -34,6 +34,14 @@ button,select{font:inherit;color:inherit}
 .hwx{text-align:right;font-size:15px}.hemo{font-size:46px;line-height:1.1}
 .hmeta{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--mut);font-size:14px}
 .hvs{margin-top:8px;font-size:14px;font-weight:600}
+#hero{position:relative}#fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}#hero-body{position:relative}
+.share{margin-left:auto;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:16px;line-height:1}
+.warn{border-radius:14px;margin-bottom:12px;padding:10px 12px;font-size:13px;border-left:6px solid #e0b000;background:#fff6d6;color:#4a3a00}
+.warn.sev-moderate{border-color:#f08a00;background:#ffe9cc;color:#4d2c00}
+.warn.sev-severe{border-color:#d32f2f;background:#ffdada;color:#5a0b0b}
+.warn.sev-extreme{border-color:#7b1020;background:#f6c9d0;color:#3d0610}
+.warn summary{display:flex;justify-content:space-between;gap:8px;cursor:pointer;list-style:none}.warn summary::-webkit-details-marker{display:none}
+.warn summary span{white-space:nowrap;opacity:.8}.warn p{margin:6px 0 0}.warn .src{font-size:11px;opacity:.7}
 .alert{background:#fff3cd;color:#664d03;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:13px}
 .alert a{color:inherit;font-weight:600}
 /* Nowcast */
@@ -81,6 +89,7 @@ button,select{font:inherit;color:inherit}
 .pin{border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;border:2px solid #fff;box-shadow:0 1px 4px #0006}
 .pin.hills{border-radius:30%;border-color:#222}
 .pin.sel{outline:3px solid var(--acc,#1f6feb);outline-offset:2px}
+.radar-tiles{filter:blur(1px) saturate(1.2)}
 .dark-tiles{filter:invert(1) hue-rotate(180deg) grayscale(.6) brightness(.75) contrast(.95)}
 .leaflet-tooltip.wup{background:#1f6feb;color:#fff;border:0;font-weight:600}
 /* Tal/Hoehen */
@@ -103,7 +112,8 @@ footer{padding:4px 2px;font-size:12px;color:var(--mut)}
   <div class="lang"><button data-l="de">DE</button><button data-l="ru">RU</button><button data-l="en">EN</button></div>
 </header>
 
-<section class="card" id="hero"></section>
+<div id="warns" class="hide"></div>
+<section class="card" id="hero"><canvas id="fx"></canvas><div id="hero-body"></div></section>
 <div id="alert" class="alert hide"></div>
 
 <section class="card" id="nc-card"><h2 data-t="nc"></h2><div class="nc-sum" id="nc-sum"></div><div class="bars" id="nc-bars"></div><div class="axis" id="nc-axis"></div></section>
@@ -147,6 +157,7 @@ footer{padding:4px 2px;font-size:12px;color:var(--mut)}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="pressure.js"></script>
 <script src="i18n.js"></script>
+<script src="fx.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
