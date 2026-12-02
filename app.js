@@ -5,6 +5,7 @@ const RADAR_LAYER = 'dwd:Niederschlagsradar';
 const STALE_HOURS = 3, REFRESH_MIN = 10, RADAR_STEP = 10 * 60e3;
 const LOC = {de: 'de-DE', ru: 'ru-RU', en: 'en-GB'};
 const DEFAULT_ID = 'elberfeld';
+const SHARE_URL = 'https://t.me/mydowXbot/testweatherwupp';   // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
 const DEBUG = /[?&#]debug/.test(location.href);   // technische Hinweise nur mit ?debug
 
 /* ===== Telegram ===== */
@@ -33,8 +34,10 @@ const store = {
 /* ===== Zustand und Helfer ===== */
 const $ = id => document.getElementById(id);
 let lang = 'de', metric = 'temp', sel = DEFAULT_ID, radarOn = true;
-let DATA = null, STATE = '', WHY = '', GRID = null, GRIDSTATE = '', cityBounds = null;
+let DATA = null, STATE = '', WHY = '', GRID = null, GRIDSTATE = '', cityBounds = null, ALERTS = [];
 const U = () => T[lang].u;
+const fx = window.HeroFX ? new HeroFX($('fx')) : null;
+const esc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
 function guessLang() {
   const c = ((tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code) || navigator.language || 'de').slice(0, 2);
@@ -174,22 +177,35 @@ function radarEnds() {
   const pct = n > 1 ? R.nowIdx / (n - 1) : 0;
   $('rnow').style.left = `calc(${pct * 100}% + ${(0.5 - pct) * 16}px)`;
 }
-function showRadarFrame(i) {
-  R.idx = i;
-  R.layers.forEach((l, k) => l.setOpacity(k === i ? 0.7 : 0));
-  $('rslider').value = i;
-  const t = R.times[i]; if (t == null) return;
-  const tt = T[lang], d = Math.round((t - Date.now()) / 300e3) * 5, fc = d > 5;
-  $('rclock').textContent = new Date(t).toLocaleTimeString(LOC[lang], {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'});
+function showRadarFrame(t) {
+  const n = R.layers.length; if (!n) return;
+  t = Math.max(0, Math.min(n - 1, t)); R.idx = t;
+  const i = Math.floor(t), f = t - i;
+  R.layers.forEach((l, k) => l.setOpacity(k === i ? 0.72 * (1 - f) : k === i + 1 ? 0.72 * f : 0));   // weich ueberblenden
+  $('rslider').value = Math.round(t);
+  const tm = R.times[Math.round(t)]; if (tm == null) return;
+  const tt = T[lang], d = Math.round((tm - Date.now()) / 300e3) * 5, fc = d > 5;
+  $('rclock').textContent = new Date(tm).toLocaleTimeString(LOC[lang], {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'});
   $('rrel').textContent = Math.abs(d) <= 5 ? tt.now : (d < 0 ? tt.ago : tt.inn).replace('{m}', Math.abs(d));
   $('rtag').textContent = fc ? tt.fc : tt.obs;
   $('rtag').classList.toggle('fc', fc);
 }
-function stopRadar() { clearInterval(R.timer); R.timer = null; $('rplay').textContent = '▶'; }
+let rafId = 0;
+function stopRadar() { cancelAnimationFrame(rafId); rafId = 0; R.playing = false; $('rplay').textContent = '▶'; }
 function playRadar() {
-  if (R.timer) return stopRadar();
-  $('rplay').textContent = '⏸';
-  R.timer = setInterval(() => showRadarFrame((R.idx + 1) % R.layers.length), 700);
+  if (R.playing) return stopRadar();
+  if (R.layers.length < 2) return;
+  R.playing = true; $('rplay').textContent = '⏸';
+  let last = 0, hold = 0;
+  const step = ts => {
+    if (!R.playing) return;
+    const dt = Math.min(100, ts - (last || ts)); last = ts;
+    const n = R.layers.length;
+    if (hold > 0) { hold -= dt; if (hold <= 0) showRadarFrame(0); }
+    else { const t = R.idx + dt / 900; if (t >= n - 1) { showRadarFrame(n - 1); hold = 1200; } else showRadarFrame(t); }
+    rafId = requestAnimationFrame(step);
+  };
+  rafId = requestAnimationFrame(step);
 }
 async function buildRadar() {
   stopRadar();
@@ -198,7 +214,7 @@ async function buildRadar() {
   R.times = times; R.nowIdx = nowIdx;
   times.forEach((t, k) => {
     const l = L.tileLayer.wms(RADAR_URL, {layers: RADAR_LAYER, format: 'image/png', transparent: true, version: '1.3.0',
-      time: new Date(t).toISOString().replace('.000', ''), opacity: 0, attribution: k === 0 ? 'Radar © DWD' : ''});
+      time: new Date(t).toISOString().replace('.000', ''), opacity: 0, className: 'radar-tiles', attribution: k === 0 ? 'Radar © DWD' : ''});
     l.on('tileload', () => { R.ok++; });
     l.on('tileerror', () => { if (++R.err >= 10 && R.ok === 0) showMsg(T[lang].radarErr); });
     radarGroup.addLayer(l); R.layers.push(l);
@@ -293,16 +309,38 @@ function stats(g) {
   const a = DATA.pts.filter(p => p.group === g && p.temp != null);
   return {n: a.length, t: avg(a.map(p => p.temp)), w: avg(a.map(p => p.wind)), p: avg(a.map(p => p.precip)), e: avg(a.map(p => p.elev ?? 0))};
 }
-function renderHero(v, h) {
+function renderHeroBase(v, h) {
   const p = cur(), t = T[lang], u = U();
   const [emo, key] = wx(p.code, p.day);
   const di = p.daily ? (STATE === 'demo' ? 0 : p.daily.t.indexOf(berlin().today)) : -1, d0 = di >= 0 ? p.daily : null;
-  $('hero').innerHTML =
+  $('hero-body').innerHTML =
     `<div class="hname">${p.name}<span class="badge">${t[p.group]} · ${p.elev != null ? Math.round(p.elev) : '–'} ${u.m}</span></div>` +
     `<div class="hmain"><div class="htemp">${deg(p.temp)}</div><div class="hwx"><div class="hemo">${emo}</div><div>${key ? t.wx[key] : ''}</div></div></div>` +
     `<div class="hmeta"><span>${t.feels} ${deg(p.feels)}</span>` + (d0 ? `<span>${t.hi} ${deg(d0.tmax[di])}</span><span>${t.lo} ${deg(d0.tmin[di])}</span>` : '') +
     `<span>${t.gust} ${Math.round(p.gust)}\u00a0${u.kmh}</span></div>` +
     `<div class="hvs">⛰️ ${t.vsLine}: ${sg(h.t - v.t)} °C</div>`;
+}
+function renderHero(v, h) {
+  renderHeroBase(v, h);
+  const p = cur(), row = $('hero-body').querySelector('.hname');
+  if (row) row.insertAdjacentHTML('beforeend', `<button class="share" type="button" aria-label="${T[lang].share}">↗</button>`);
+  setFx(p);
+}
+function setFx(p) {
+  if (!fx) return;
+  const c = p.code, pr = p.precip || 0;
+  let mode = null;
+  if (c != null) { if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95) mode = 'rain'; else if ((c >= 71 && c <= 77) || c === 85 || c === 86) mode = 'snow'; }
+  else if (pr >= 0.1) mode = p.temp <= 0.5 ? 'snow' : 'rain';
+  fx.set(mode, pr);
+}
+function share() {
+  const p = cur(), t = T[lang], v = stats('valley'), h = stats('hills'), [emo, key] = wx(p.code, p.day);
+  const text = `${emo} ${p.name}: ${deg(p.temp)}${key ? ', ' + t.wx[key] : ''}\n⛰️ ${t.vsLine}: ${sg(h.t - v.t)} °C`;
+  const url = SHARE_URL || location.href.split(/[?#]/)[0];
+  try { if (inTg) { tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text)); return; } } catch (e) {}
+  if (navigator.share) { navigator.share({title: 'Wuppertal Wetter', text, url}).catch(() => {}); return; }
+  if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(() => showMsg(t.copied)).catch(() => {});
 }
 function renderNowcast() {
   const p = cur(), t = T[lang], n = p.nowcast;
@@ -356,10 +394,28 @@ function card(g, s) {
   return `<h3>${t[g]}</h3><div class="sub">${s.n} ${t.pts} · Ø ${Math.round(s.e)} ${u.m}</div><div class="big">${fmt1(s.t)} °C</div>` +
     `<div class="row"><span>${t.avgW}</span><b>${Math.round(s.w)} ${u.kmh}</b></div><div class="row"><span>${t.avgP}</span><b>${fmt1(s.p)} ${u.mm}</b></div>`;
 }
+async function loadAlerts() {
+  try {
+    const j = await getJSON('alerts.json');
+    ALERTS = (Date.now() - new Date(j.updated)) < 6 * 3600e3 && Array.isArray(j.alerts) ? j.alerts : [];
+  } catch (e) { ALERTS = []; }
+}
+function renderWarns() {
+  const t = T[lang], box = $('warns'), de = lang === 'de', now = Date.now();
+  const list = ALERTS.filter(a => !a.expires || Date.parse(a.expires) > now);
+  box.innerHTML = list.map(a => {
+    const ev = (de ? a.event_de : a.event_en) || a.event_en || a.event_de || '', title = (de ? a.headline_de : a.headline_en) || '';
+    const until = a.expires ? t.until.replace('{t}', new Date(a.expires).toLocaleString(LOC[lang], {weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'})) : '';
+    const desc = (de ? a.description_de : a.description_en) || '';
+    return `<details class="warn sev-${esc(a.severity || 'minor')}"><summary><b>⚠️ ${esc(ev || title)}</b><span>${esc(until)}</span></summary>` +
+      (title ? `<p>${esc(title)}</p>` : '') + (desc ? `<p>${esc(desc)}</p>` : '') + `<p class="src">${t.warnSrc}</p></details>`;
+  }).join('');
+  box.classList.toggle('hide', !list.length);
+}
 function renderCards() {
   if (!DATA) return;
   const t = T[lang], u = U(), v = stats('valley'), h = stats('hills');
-  renderHero(v, h); renderNowcast(); renderHourly(); renderDaily();
+  renderHero(v, h); renderNowcast(); renderHourly(); renderDaily(); renderWarns();
   $('c-valley').innerHTML = card('valley', v);
   $('c-hills').innerHTML = card('hills', h);
   $('diff').innerHTML = `<b>${t.diff}:</b> ${sg(h.t - v.t) || '0,0'} °C · ${sg(h.w - v.w) || '0'} ${u.kmh} · ${sg(h.p - v.p) || '0'} ${u.mm}`;
@@ -417,6 +473,7 @@ $('chips').onclick = e => {
 document.querySelector('.lang').onclick = e => { const l = e.target.dataset.l; if (l) { lang = l; store.set('lang', l); refresh(); } };
 $('dist').onchange = e => selectDistrict(e.target.value);
 $('loc').onclick = locate;
+$('hero').onclick = e => { if (e.target.closest('.share')) { haptic(); share(); } };
 $('rplay').onclick = playRadar;
 $('rslider').oninput = e => { stopRadar(); showRadarFrame(+e.target.value); };
 $('play').onclick = () => { if (pv.playing) { pv.pause(); $('play').textContent = '▶'; } else { pv.play(); $('play').textContent = '⏸'; } };
@@ -430,7 +487,7 @@ $('tslider').oninput = e => { pv.pause(); $('play').textContent = '▶'; const t
   if (r === '0') radarOn = false;
   texts(); layout(); drawLegend();
   try {
-    await loadData();
+    await Promise.all([loadData(), loadAlerts()]);
     if (!DATA.pts.some(p => p.id === sel)) sel = DEFAULT_ID;
     cityBounds = L.latLngBounds(DATA.pts.map(p => [p.lat, p.lon]));
     fitCity();
@@ -440,7 +497,7 @@ $('tslider').oninput = e => { pv.pause(); $('play').textContent = '▶'; const t
   layout();
   setInterval(async () => {
     try {
-      await loadData();
+      await Promise.all([loadData(), loadAlerts()]);
       if (metric === 'pressure') { await loadGrid(); if (GRID) { pv.setData(GRID, true); $('tslider').max = GRID.p.length - 1; } }
       refresh();
       if (radarOn && metric !== 'pressure' && !document.hidden) buildRadar();
