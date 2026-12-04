@@ -5,7 +5,7 @@ const RADAR_LAYER = 'dwd:Niederschlagsradar';
 const STALE_HOURS = 3, REFRESH_MIN = 10, RADAR_STEP = 10 * 60e3;
 const LOC = {de: 'de-DE', ru: 'ru-RU', en: 'en-GB'};
 const DEFAULT_ID = 'elberfeld';
-const SHARE_URL = 'https://t.me/mydowXbot/testweatherwupp' // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
+const SHARE_URL = 'https://t.me/mydowXbot/testweatherwupp';   // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
 const DEBUG = /[?&#]debug/.test(location.href);   // technische Hinweise nur mit ?debug
 
 /* ===== Telegram ===== */
@@ -170,16 +170,24 @@ const wv = new WindView(map);
 
 /* Pins wachsen mit dem Zoom: Uebersicht = kleine Punkte, nah = Zahlen. Der gewaehlte Ort ist immer gross. */
 function pinSize() { const z = map.getZoom(); return z <= 10 ? 12 : z === 11 ? 16 : z === 12 ? 28 : 34; }
+/* Punkte in der Ansicht Niederschlag folgen dem Radar-Regler: in der Zukunft zeigen sie die Modell-Stundenwerte fuer diese Stunde */
+let PIN_KEY = null;
+const hourKey = ms => new Date(ms).toLocaleString('sv-SE', {timeZone: 'Europe/Berlin'}).slice(0, 13).replace(' ', 'T') + ':00';
+function pinVal(p) {
+  if (metric === 'precip' && PIN_KEY && p.hourly) { const i = p.hourly.t.indexOf(PIN_KEY); if (i >= 0) return p.hourly.precip[i]; }
+  return p[M[metric].key];
+}
 function drawMarkers() {
   markers.clearLayers();
   if (!DATA || metric === 'pressure') return;
   if ((radarOn || metric === 'wind') && map.getZoom() <= 9) { drawRegion(); return; }          // Regionsansicht: Staedte der Umgebung statt Stadtteile
   const m = M[metric], base = pinSize();
   DATA.pts.forEach(p => {
-    if (p[m.key] == null) return;
-    const on = p.id === sel, s = on ? Math.max(base, 30) : base, c = col(metric, p[m.key]);
+    const v = pinVal(p);
+    if (v == null) return;
+    const on = p.id === sel, s = on ? Math.max(base, 30) : base, c = col(metric, v);
     const icon = L.divIcon({className: '', iconSize: [s + 14, s + 14],
-      html: `<div class="pw"><div class="pin ${p.group}${on ? ' sel' : ''}" style="width:${s}px;height:${s}px;font-size:${s >= 30 ? 13 : 11}px;background:${c};color:${txt(c)}">${s >= 24 ? m.fmt(p[m.key]) : ''}</div></div>`});
+      html: `<div class="pw"><div class="pin ${p.group}${on ? ' sel' : ''}" style="width:${s}px;height:${s}px;font-size:${s >= 30 ? 13 : 11}px;background:${c};color:${txt(c)}">${s >= 24 ? m.fmt(v) : ''}</div></div>`});
     L.marker([p.lat, p.lon], {icon, zIndexOffset: on ? 1000 : 0}).addTo(markers).on('click', () => selectDistrict(p.id));
   });
 }
@@ -225,6 +233,8 @@ function showRadarFrame(t) {
   $('rrel').textContent = Math.abs(d) <= 5 ? tt.now : (d < 0 ? tt.ago : tt.inn).replace('{m}', Math.abs(d));
   $('rtag').textContent = fc ? tt.fc : tt.obs;
   $('rtag').classList.toggle('fc', fc);
+  const key = fc && metric === 'precip' ? hourKey(tm) : null;
+  if (key !== PIN_KEY) { PIN_KEY = key; if (metric === 'precip') drawMarkers(); }
 }
 let rafId = 0;
 function stopRadar() { cancelAnimationFrame(rafId); rafId = 0; R.playing = false; $('rplay').textContent = '▶'; }
