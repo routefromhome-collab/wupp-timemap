@@ -224,8 +224,14 @@ async function buildRadar() {
     radarGroup.addLayer(l); R.layers.push(l);
   });
   $('rslider').max = Math.max(0, times.length - 1);
+  const lg = $('rleg');
+  lg.classList.add('hide'); lg.onload = () => lg.classList.remove('hide'); lg.onerror = () => lg.classList.add('hide');
+  lg.src = RADAR_URL + '?service=WMS&version=1.3.0&request=GetLegendGraphic&format=image/png&layer=' + RADAR_LAYER + '&legend_options=layout:horizontal;fontAntiAliasing:true';
+  R.wide = false; texts2();
   layout(); radarEnds(); showRadarFrame(nowIdx);
 }
+function texts2() { const t = T[lang]; $('rwide').textContent = R.wide ? t.rcity : t.rwide; $('rnote').textContent = t.rnote + (DEBUG ? ` [${R.times.length} frames, tiles ok ${R.ok} err ${R.err}]` : ''); }
+function toggleWide() { R.wide = !R.wide; if (R.wide) map.setView([51.3, 7.3], 8, {animate: false}); else fitCity(); texts2(); if (DEBUG) setTimeout(texts2, 2500); }
 function setRadar(on) {
   radarOn = on; store.set('radar', on ? '1' : '0');
   if (on && metric !== 'pressure') { if (!map.hasLayer(radarGroup)) radarGroup.addTo(map); buildRadar(); }
@@ -477,6 +483,7 @@ function layout() {
 function texts() {
   const t = T[lang], eu = metric === 'pressure';
   document.documentElement.lang = lang;
+  if (R.times && R.times.length) texts2();
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t[e.dataset.t]; });
   document.querySelectorAll('#chips [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === metric));
   document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.l === lang));
@@ -505,6 +512,7 @@ $('chips').onclick = e => {
 document.querySelector('.lang').onclick = e => { const l = e.target.dataset.l; if (l) { lang = l; store.set('lang', l); refresh(); } };
 $('dist').onchange = e => selectDistrict(e.target.value);
 $('loc').onclick = locate;
+$('rwide').onclick = toggleWide;
 $('hero').onclick = e => { if (e.target.closest('.share')) { haptic(); share(); } };
 $('rplay').onclick = playRadar;
 $('rslider').oninput = e => { stopRadar(); showRadarFrame(+e.target.value); };
