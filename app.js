@@ -127,6 +127,7 @@ function pinSize() { const z = map.getZoom(); return z <= 10 ? 12 : z === 11 ? 1
 function drawMarkers() {
   markers.clearLayers();
   if (!DATA || metric === 'pressure') return;
+  if (radarOn && map.getZoom() <= 9) return;          // Regionsansicht: Radar frei, ohne Stadtpunkte
   const m = M[metric], base = pinSize();
   DATA.pts.forEach(p => {
     if (p[m.key] == null) return;
@@ -157,7 +158,7 @@ function probeFrame(t) {
       '&exceptions=application/vnd.ogc.se_xml&time=' + encodeURIComponent(new Date(t).toISOString().replace('.000', ''));
     const im = new Image(); let d = false;
     const fin = v => { if (!d) { d = true; res(v); } };
-    im.onload = () => fin(true); im.onerror = () => fin(false); setTimeout(() => fin(false), 6000);
+    im.onload = () => fin(true); im.onerror = () => fin(false); setTimeout(() => fin(false), 10000);
     im.src = u;
   });
 }
@@ -165,7 +166,11 @@ async function radarTimeline() {
   const now = Date.now(), base = Math.floor(now / 300e3) * 300e3, cand = [];
   for (let k = -12; k <= 13; k++) cand.push(base + k * RADAR_STEP);
   const ok = await Promise.all(cand.map(probeFrame));
-  const times = cand.filter((_, i) => ok[i]);
+  let times = cand.filter((_, i) => ok[i]);
+  if (times.length < 4) {                 // Proben unzuverlaessig (Netz/Server): Beobachtung ohne Pruefung zeigen, fehlende Kacheln bleiben leer
+    times = [];
+    for (let k = -12; k <= -1; k++) times.push(base + k * RADAR_STEP);
+  }
   let nowIdx = 0;
   times.forEach((t, i) => { if (t <= now) nowIdx = i; });
   return {times, nowIdx};
@@ -213,13 +218,11 @@ async function buildRadar() {
   stopRadar();
   radarGroup.clearLayers(); R.layers = []; R.ok = 0; R.err = 0;
   const {times, nowIdx} = await radarTimeline();
-  if (!times.length) { showMsg(T[lang].radarErr); $('rbar').classList.add('hide'); return; }
-  $('rbar').classList.remove('hide');
   R.times = times; R.nowIdx = nowIdx;
   times.forEach((t, k) => {
     const l = L.tileLayer.wms(RADAR_URL, {layers: RADAR_LAYER, format: 'image/png', transparent: true, version: '1.3.0',
       time: new Date(t).toISOString().replace('.000', ''), opacity: 0, className: 'radar-tiles', attribution: k === 0 ? 'Radar © DWD' : ''});
-    l.on('tileload', () => { R.ok++; });
+    l.on('tileload', () => { if (++R.ok === 1) statusMsg(); });
     l.on('tileerror', () => { if (++R.err >= 10 && R.ok === 0) showMsg(T[lang].radarErr); });
     radarGroup.addLayer(l); R.layers.push(l);
   });
@@ -231,7 +234,7 @@ async function buildRadar() {
   layout(); radarEnds(); showRadarFrame(nowIdx);
 }
 function texts2() { const t = T[lang]; $('rwide').textContent = R.wide ? t.rcity : t.rwide; $('rnote').textContent = t.rnote + (DEBUG ? ` [${R.times.length} frames, tiles ok ${R.ok} err ${R.err}]` : ''); }
-function toggleWide() { R.wide = !R.wide; if (R.wide) map.setView([51.3, 7.3], 8, {animate: false}); else fitCity(); texts2(); if (DEBUG) setTimeout(texts2, 2500); }
+function toggleWide() { R.wide = !R.wide; drawMarkers(); if (R.wide) map.setView([51.3, 7.3], 8, {animate: false}); else fitCity(); drawMarkers(); texts2(); if (DEBUG) setTimeout(texts2, 2500); }
 function setRadar(on) {
   radarOn = on; store.set('radar', on ? '1' : '0');
   if (on && metric !== 'pressure') { if (!map.hasLayer(radarGroup)) radarGroup.addTo(map); buildRadar(); }
