@@ -26,6 +26,10 @@ button,select{font:inherit;color:inherit}
 .card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px;overflow:hidden}
 .card h2{font-size:13px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .hide{display:none!important}
+.ic{display:block;flex:none}.hemo{display:flex;justify-content:flex-end}.hh .e{display:flex;justify-content:center}
+#loc.busy{opacity:.5;animation:lp 1s infinite}@keyframes lp{50%{opacity:1}}
+#nc-card.dry #nc-bars,#nc-card.dry #nc-axis{display:none}#nc-card.dry .nc-sum{margin-bottom:0}
+
 /* Hero */
 .hname{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:700}
 .badge{font-size:12px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--bg);color:var(--mut)}
@@ -157,6 +161,7 @@ footer{padding:4px 2px;font-size:12px;color:var(--mut)}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="pressure.js"></script>
 <script src="i18n.js"></script>
+<script src="icons.js"></script>
 <script src="fx.js"></script>
 <script src="app.js"></script>
 </body>
