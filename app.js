@@ -89,6 +89,30 @@ async function fetchLive(pts) {
     feels: x.current.apparent_temperature, precip: x.current.precipitation, wind: x.current.wind_speed_10m, gust: x.current.wind_gusts_10m,
     code: x.current.weather_code, day: x.current.is_day}))};
 }
+let REGION = [];
+async function loadRegion() {
+  try {
+    const pts = (await getJSON('region_points.json')).points;
+    let w = null;
+    try { w = await getJSON('region.json'); if ((Date.now() - new Date(w.updated)) / 3600e3 > STALE_HOURS) w = null; } catch (e) {}
+    if (!w) w = await fetchLive(pts);
+    const by = Object.fromEntries(w.points.map(p => [p.id, p]));
+    REGION = pts.map(p => ({...p, ...by[p.id]}));
+  } catch (e) { REGION = []; }
+}
+function drawRegion() {
+  const m = M[metric];
+  const add = (p, name, big) => {
+    if (p[m.key] == null) return;
+    const c = col(metric, p[m.key]), s = big ? 34 : 28;
+    const icon = L.divIcon({className: '', iconSize: [70, 54], iconAnchor: [35, 20],
+      html: `<div class="rp"><div class="pin reg${big ? ' sel' : ''}" style="width:${s}px;height:${s}px;background:${c};color:${txt(c)}">${m.fmt(p[m.key])}</div><span>${name}</span></div>`});
+    L.marker([p.lat, p.lon], {icon, zIndexOffset: big ? 1000 : 0, interactive: false}).addTo(markers);
+  };
+  REGION.forEach(p => add(p, p.name, false));
+  const w = DATA.pts.find(p => p.id === 'elberfeld') || DATA.pts[0];
+  add({...w, lat: 51.256, lon: 7.15}, 'Wuppertal', true);
+}
 async function loadData() {
   const pts = (await getJSON('points.json')).points;
   let w = null, live = null; STATE = ''; WHY = '';
@@ -106,6 +130,7 @@ async function loadData() {
   if (!w) { w = await getJSON('sample.json'); STATE = 'demo'; }
   const by = Object.fromEntries(w.points.map(p => [p.id, p]));
   DATA = {updated: w.updated, pts: pts.map(p => ({...p, ...by[p.id]}))};
+  loadRegion().then(() => { if (map && map.getZoom() <= 9) drawMarkers(); });
 }
 async function loadGrid() {
   try { GRID = await getJSON('grid.json'); GRIDSTATE = 'file'; }
@@ -127,7 +152,7 @@ function pinSize() { const z = map.getZoom(); return z <= 10 ? 12 : z === 11 ? 1
 function drawMarkers() {
   markers.clearLayers();
   if (!DATA || metric === 'pressure') return;
-  if (radarOn && map.getZoom() <= 9) return;          // Regionsansicht: Radar frei, ohne Stadtpunkte
+  if (radarOn && map.getZoom() <= 9) { drawRegion(); return; }          // Regionsansicht: Staedte der Umgebung statt Stadtteile
   const m = M[metric], base = pinSize();
   DATA.pts.forEach(p => {
     if (p[m.key] == null) return;
@@ -149,28 +174,11 @@ if (tg) { try { tg.onEvent('viewportChanged', () => map.invalidateSize()); } cat
 
 /* ===== Radar-Schleife ===== */
 const R = {layers: [], times: [], idx: 0, nowIdx: 0, timer: null, ok: 0, err: 0};
-/* Ohne CORS: winzige GetMap-Bilder anfordern; nur Zeitpunkte, die der Server wirklich liefert, kommen in die Schleife */
-function probeFrame(t) {
-  return new Promise(res => {
-    const R0 = 6378137, x = lon => lon * Math.PI / 180 * R0, y = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * R0;
-    const bb = [x(7.10), y(51.22), x(7.20), y(51.29)].join(',');
-    const u = RADAR_URL + '?service=WMS&version=1.3.0&request=GetMap&layers=' + RADAR_LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=8&height=8&bbox=' + bb +
-      '&exceptions=application/vnd.ogc.se_xml&time=' + encodeURIComponent(new Date(t).toISOString().replace('.000', ''));
-    const im = new Image(); let d = false;
-    const fin = v => { if (!d) { d = true; res(v); } };
-    im.onload = () => fin(true); im.onerror = () => fin(false); setTimeout(() => fin(false), 10000);
-    im.src = u;
-  });
-}
+/* Laut DWD-Capabilities reicht die Zeitachse bis ca. 2 h in die Zukunft (RV-Produkt, 5 min). Proben ueber GetMap waren auf dem
+   Handy unzuverlaessig; deshalb wird der Zeitstrahl direkt aus der Uhr gebaut, Kacheln ohne Daten bleiben einfach leer. */
 async function radarTimeline() {
-  const now = Date.now(), base = Math.floor(now / 300e3) * 300e3, cand = [];
-  for (let k = -12; k <= 13; k++) cand.push(base + k * RADAR_STEP);
-  const ok = await Promise.all(cand.map(probeFrame));
-  let times = cand.filter((_, i) => ok[i]);
-  if (times.length < 4) {                 // Proben unzuverlaessig (Netz/Server): Beobachtung ohne Pruefung zeigen, fehlende Kacheln bleiben leer
-    times = [];
-    for (let k = -12; k <= -1; k++) times.push(base + k * RADAR_STEP);
-  }
+  const now = Date.now(), base = Math.floor(now / 300e3) * 300e3, times = [];
+  for (let k = -12; k <= 11; k++) times.push(base + k * RADAR_STEP);
   let nowIdx = 0;
   times.forEach((t, i) => { if (t <= now) nowIdx = i; });
   return {times, nowIdx};
@@ -209,7 +217,7 @@ function playRadar() {
     const dt = Math.min(100, ts - (last || ts)); last = ts;
     const n = R.layers.length;
     if (hold > 0) { hold -= dt; if (hold <= 0) showRadarFrame(0); }
-    else { const t = R.idx + dt / 900; if (t >= n - 1) { showRadarFrame(n - 1); hold = 1200; } else showRadarFrame(t); }
+    else { let t = R.idx + dt / 900; while (t < n - 1 && R.layers[Math.floor(t)] && R.layers[Math.floor(t)].err >= 2 && !R.layers[Math.floor(t)].ok) t = Math.floor(t) + 1; if (t >= n - 1) { showRadarFrame(n - 1); hold = 1200; } else showRadarFrame(t); }
     rafId = requestAnimationFrame(step);
   };
   rafId = requestAnimationFrame(step);
@@ -222,8 +230,9 @@ async function buildRadar() {
   times.forEach((t, k) => {
     const l = L.tileLayer.wms(RADAR_URL, {layers: RADAR_LAYER, format: 'image/png', transparent: true, version: '1.3.0',
       time: new Date(t).toISOString().replace('.000', ''), opacity: 0, className: 'radar-tiles', attribution: k === 0 ? 'Radar © DWD' : ''});
-    l.on('tileload', () => { if (++R.ok === 1) statusMsg(); });
-    l.on('tileerror', () => { if (++R.err >= 10 && R.ok === 0) showMsg(T[lang].radarErr); });
+    l.ok = 0; l.err = 0;
+    l.on('tileload', () => { l.ok++; if (++R.ok === 1) statusMsg(); if (DEBUG) texts2(); });
+    l.on('tileerror', () => { l.err++; if (++R.err >= 10 && R.ok === 0) showMsg(T[lang].radarErr); if (DEBUG) texts2(); });
     radarGroup.addLayer(l); R.layers.push(l);
   });
   $('rslider').max = Math.max(0, times.length - 1);
