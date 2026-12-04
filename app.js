@@ -33,7 +33,7 @@ const store = {
 
 /* ===== Zustand und Helfer ===== */
 const $ = id => document.getElementById(id);
-let lang = 'de', metric = 'temp', sel = DEFAULT_ID, radarOn = true;
+let lang = 'de', metric = 'temp', sel = DEFAULT_ID, radarOn = false;   // Radar gehoert zur Ansicht "Niederschlag" und ist kein eigener Schalter
 let DATA = null, STATE = '', WHY = '', GRID = null, GRIDSTATE = '', cityBounds = null, ALERTS = [];
 const U = () => T[lang].u;
 const fx = window.HeroFX ? new HeroFX($('fx')) : null;
@@ -245,7 +245,7 @@ async function buildRadar() {
 function texts2() { const t = T[lang]; $('rwide').textContent = R.wide ? t.rcity : t.rwide; $('rnote').textContent = t.rnote + (DEBUG ? ` [${R.times.length} frames, tiles ok ${R.ok} err ${R.err}]` : ''); }
 function toggleWide() { R.wide = !R.wide; drawMarkers(); if (R.wide) map.setView([51.3, 7.3], 8, {animate: false}); else fitCity(); drawMarkers(); texts2(); if (DEBUG) setTimeout(texts2, 2500); }
 function setRadar(on) {
-  radarOn = on; store.set('radar', on ? '1' : '0');
+  radarOn = on;
   if (on && metric !== 'pressure') { if (!map.hasLayer(radarGroup)) radarGroup.addTo(map); buildRadar(); }
   else { stopRadar(); map.removeLayer(radarGroup); }
   layout();
@@ -279,6 +279,11 @@ function leaveEurope() {
 }
 async function setMetric(m) {
   const was = metric; metric = m; haptic();
+  const ro = m === 'precip';
+  if (m !== 'pressure' && was !== 'pressure') {            // Ebene wechseln: Radar nur in der Ansicht Niederschlag
+    if (ro && !radarOn) setRadar(true);
+    else if (!ro && radarOn) { setRadar(false); if (R.wide) { R.wide = false; fitCity(); } }
+  } else radarOn = ro;
   refresh();
   if (m === 'pressure' && was !== 'pressure') await enterEurope();
   else if (m !== 'pressure' && was === 'pressure') { leaveEurope(); refresh(); }
@@ -489,8 +494,6 @@ function layout() {
   const eu = metric === 'pressure';
   $('tbar').classList.toggle('hide', !eu);
   $('rbar').classList.toggle('hide', eu || !radarOn || !R.times.length);
-  $('radchip').classList.toggle('hide', eu);
-  $('radchip').classList.toggle('on', radarOn && !eu);
 }
 function texts() {
   const t = T[lang], eu = metric === 'pressure';
@@ -518,7 +521,6 @@ function refresh() {
 /* ===== Ereignisse ===== */
 $('chips').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'radchip') { haptic(); setRadar(!radarOn); refresh(); return; }
   if (b.dataset.m && b.dataset.m !== metric) setMetric(b.dataset.m);
 };
 document.querySelector('.lang').onclick = e => { const l = e.target.dataset.l; if (l) { lang = l; store.set('lang', l); refresh(); } };
@@ -533,10 +535,9 @@ $('tslider').oninput = e => { pv.pause(); $('play').textContent = '▶'; const t
 
 /* ===== Start ===== */
 (async function start() {
-  const [l, d, r] = await Promise.all([store.get('lang'), store.get('dist'), store.get('radar')]);
+  const [l, d] = await Promise.all([store.get('lang'), store.get('dist')]);
   lang = T[l] ? l : guessLang();
   if (d) sel = d;
-  if (r === '0') radarOn = false;
   texts(); layout(); drawLegend();
   try {
     await Promise.all([loadData(), loadAlerts()]);
