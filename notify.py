@@ -6,7 +6,8 @@ Liest weather.json und alerts.json. Zugangsdaten NUR ueber Umgebungsvariablen (G
   NOTIFY_LANGS                              z. B. "de,ru" (Standard) oder "de"
   FORCE=true                                Test: sendet sofort, egal welche Uhrzeit
   DRY_RUN=1                                 nur ausgeben, nichts senden
-Gesendet wird nur, wenn es in Berlin gerade 7 Uhr ist (zwei Cron-Zeiten decken Winter- und Sommerzeit ab)."""
+Gesendet wird einmal pro Tag, sobald es in Berlin 7 Uhr oder spaeter (bis 10 Uhr) ist. GitHub startet Cron-Laeufe oft
+verspaetet oder ueberspringt sie; deshalb laeuft der Job mehrfach, und last_notify.txt merkt sich den Tag."""
 import html
 import json
 import os
@@ -75,16 +76,25 @@ def deg(x):
 
 
 now = datetime.now(TZ)
-if not (FORCE or DRY) and now.hour != 7:
-    print(f"Berlin {now:%H:%M}: nicht 7 Uhr, nichts zu tun.")
-    sys.exit(0)
+STATE = "last_notify.txt"
+try:
+    last = open(STATE, encoding="utf-8").read().strip()
+except OSError:
+    last = ""
+if not (FORCE or DRY):
+    if not (7 <= now.hour < 10):
+        print(f"Berlin {now:%H:%M}: ausserhalb 7-10 Uhr, nichts zu tun.")
+        sys.exit(0)
+    if last == now.strftime("%Y-%m-%d"):
+        print("Heute schon gesendet.")
+        sys.exit(0)
 if not DRY and not (TOKEN and CHAT):
     print("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID fehlen (GitHub Secrets), nichts gesendet.")
     sys.exit(0)
 
 w = load("weather.json")
 age = now - datetime.fromisoformat(w["updated"]).astimezone(TZ)
-if age > timedelta(hours=4) and not DRY:
+if age > timedelta(hours=8) and not DRY:
     sys.exit(f"weather.json ist {age} alt, es wird nichts gesendet.")
 pts = {p["id"]: p for p in w["points"]}
 try:
@@ -145,3 +155,6 @@ if DRY:
 data = urllib.parse.urlencode({"chat_id": CHAT, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"}).encode()
 resp = json.load(urllib.request.urlopen(urllib.request.Request(f"https://api.telegram.org/bot{TOKEN}/sendMessage", data=data), timeout=30))
 print("gesendet:", resp.get("ok"))
+if resp.get("ok") and not FORCE:
+    with open(STATE, "w", encoding="utf-8") as f:
+        f.write(now.strftime("%Y-%m-%d"))
