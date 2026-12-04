@@ -5,7 +5,7 @@ const RADAR_LAYER = 'dwd:Niederschlagsradar';
 const STALE_HOURS = 3, REFRESH_MIN = 10, RADAR_STEP = 10 * 60e3;
 const LOC = {de: 'de-DE', ru: 'ru-RU', en: 'en-GB'};
 const DEFAULT_ID = 'elberfeld';
-const SHARE_URL = 'https://t.me/mydowXbot/testweatherwupp';   // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
+const SHARE_URL = '';   // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
 const DEBUG = /[?&#]debug/.test(location.href);   // technische Hinweise nur mit ?debug
 
 /* ===== Telegram ===== */
@@ -148,22 +148,24 @@ if (tg) { try { tg.onEvent('viewportChanged', () => map.invalidateSize()); } cat
 
 /* ===== Radar-Schleife ===== */
 const R = {layers: [], times: [], idx: 0, nowIdx: 0, timer: null, ok: 0, err: 0};
+/* Ohne CORS: winzige GetMap-Bilder anfordern; nur Zeitpunkte, die der Server wirklich liefert, kommen in die Schleife */
+function probeFrame(t) {
+  return new Promise(res => {
+    const R0 = 6378137, x = lon => lon * Math.PI / 180 * R0, y = lat => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) * R0;
+    const bb = [x(7.10), y(51.22), x(7.20), y(51.29)].join(',');
+    const u = RADAR_URL + '?service=WMS&version=1.3.0&request=GetMap&layers=' + RADAR_LAYER + '&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=8&height=8&bbox=' + bb +
+      '&exceptions=application/vnd.ogc.se_xml&time=' + encodeURIComponent(new Date(t).toISOString().replace('.000', ''));
+    const im = new Image(); let d = false;
+    const fin = v => { if (!d) { d = true; res(v); } };
+    im.onload = () => fin(true); im.onerror = () => fin(false); setTimeout(() => fin(false), 6000);
+    im.src = u;
+  });
+}
 async function radarTimeline() {
-  const now = Date.now();
-  let start = null, end = null;
-  try {
-    const x = await (await fetch(RADAR_URL + '?service=WMS&version=1.3.0&request=GetCapabilities')).text();
-    const i = x.indexOf('<Name>' + RADAR_LAYER + '</Name>');
-    if (i >= 0) {
-      const m = x.slice(i, i + 400000).match(/(\d{4}-\d\d-\d\dT[\d:.]+Z)\/(\d{4}-\d\d-\d\dT[\d:.]+Z)\/PT5M/);
-      if (m) { start = Date.parse(m[1]); end = Date.parse(m[2]); }
-    }
-  } catch (e) {}
-  if (!end) end = now - 12 * 60e3;          // ohne Capabilities nur Beobachtung
-  end = Math.floor(end / 300e3) * 300e3;
-  const t0 = Math.max(now - 2 * 3600e3, start || 0);
-  const times = [];
-  for (let t = end; t >= t0; t -= RADAR_STEP) times.unshift(t);
+  const now = Date.now(), base = Math.floor(now / 300e3) * 300e3, cand = [];
+  for (let k = -12; k <= 13; k++) cand.push(base + k * RADAR_STEP);
+  const ok = await Promise.all(cand.map(probeFrame));
+  const times = cand.filter((_, i) => ok[i]);
   let nowIdx = 0;
   times.forEach((t, i) => { if (t <= now) nowIdx = i; });
   return {times, nowIdx};
@@ -211,6 +213,8 @@ async function buildRadar() {
   stopRadar();
   radarGroup.clearLayers(); R.layers = []; R.ok = 0; R.err = 0;
   const {times, nowIdx} = await radarTimeline();
+  if (!times.length) { showMsg(T[lang].radarErr); $('rbar').classList.add('hide'); return; }
+  $('rbar').classList.remove('hide');
   R.times = times; R.nowIdx = nowIdx;
   times.forEach((t, k) => {
     const l = L.tileLayer.wms(RADAR_URL, {layers: RADAR_LAYER, format: 'image/png', transparent: true, version: '1.3.0',
@@ -291,16 +295,30 @@ function onPosition(lat, lon) {
   selectDistrict(p.id);
   if (km > 15) showMsg(T[lang].locOut.replace('{n}', p.name)); else statusMsg();
 }
+let locBusy = false, lmReady = false;
 function locate() {
-  const fail = () => showMsg(T[lang].locFail);
+  if (locBusy) return;
+  locBusy = true;
+  const btn = $('loc');
+  btn.classList.add('busy');
+  let done = false;
+  const end = () => { done = true; locBusy = false; btn.classList.remove('busy'); };
+  const fail = () => { if (done) return; end(); showMsg(T[lang].locFail); };
+  const ok = (la, lo) => { if (done) return; end(); onPosition(la, lo); };
+  setTimeout(() => { if (!done) fail(); }, 12000);          // nie haengen bleiben
+  const web = () => {
+    if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => ok(p.coords.latitude, p.coords.longitude), fail, {timeout: 9000, maximumAge: 0});
+    else fail();
+  };
   try {
     if (inTg && tg.LocationManager && tg.isVersionAtLeast('8.0')) {
-      tg.LocationManager.init(() => tg.LocationManager.getLocation(l => (l ? onPosition(l.latitude, l.longitude) : fail())));
+      const get = () => tg.LocationManager.getLocation(l => (l ? ok(l.latitude, l.longitude) : web()));
+      if (lmReady || tg.LocationManager.isInited) get();
+      else tg.LocationManager.init(() => { lmReady = true; get(); });
       return;
     }
   } catch (e) {}
-  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => onPosition(p.coords.latitude, p.coords.longitude), fail, {timeout: 8000});
-  else fail();
+  web();
 }
 
 /* ===== Karten der Oberflaeche ===== */
@@ -309,13 +327,29 @@ function stats(g) {
   const a = DATA.pts.filter(p => p.group === g && p.temp != null);
   return {n: a.length, t: avg(a.map(p => p.temp)), w: avg(a.map(p => p.wind)), p: avg(a.map(p => p.precip)), e: avg(a.map(p => p.elev ?? 0))};
 }
+/* ein gemeinsamer Blick auf "jetzt": Nowcast und Wettercode duerfen sich nicht widersprechen */
+function ncSeries(p) {
+  const n = p.nowcast;
+  if (!n || !n.precip || !n.t) return [];
+  const k = STATE === 'demo' ? 0 : n.t.findIndex(x => x >= berlin().q);
+  return k >= 0 ? n.precip.slice(k).map(x => x || 0) : [];
+}
+function effCodeOf(p) {
+  const c = p.code;
+  if (c == null) return c;
+  const wet = (c >= 51 && c <= 67) || (c >= 71 && c <= 77) || (c >= 80 && c <= 86) || c >= 95;
+  if (!wet) return c;
+  const a = ncSeries(p);
+  const dry = a.length ? a.slice(0, 2).every(x => x < 0.05) : (p.precip || 0) < 0.1;
+  return dry ? 3 : c;
+}
 function renderHeroBase(v, h) {
   const p = cur(), t = T[lang], u = U();
-  const [emo, key] = wx(p.code, p.day);
+  const ec = effCodeOf(p), [, key] = wx(ec, p.day);
   const di = p.daily ? (STATE === 'demo' ? 0 : p.daily.t.indexOf(berlin().today)) : -1, d0 = di >= 0 ? p.daily : null;
   $('hero-body').innerHTML =
     `<div class="hname">${p.name}<span class="badge">${t[p.group]} · ${p.elev != null ? Math.round(p.elev) : '–'} ${u.m}</span></div>` +
-    `<div class="hmain"><div class="htemp">${deg(p.temp)}</div><div class="hwx"><div class="hemo">${emo}</div><div>${key ? t.wx[key] : ''}</div></div></div>` +
+    `<div class="hmain"><div class="htemp">${deg(p.temp)}</div><div class="hwx"><div class="hemo">${ico(ec, p.day, 60)}</div><div>${key ? t.wx[key] : ''}</div></div></div>` +
     `<div class="hmeta"><span>${t.feels} ${deg(p.feels)}</span>` + (d0 ? `<span>${t.hi} ${deg(d0.tmax[di])}</span><span>${t.lo} ${deg(d0.tmin[di])}</span>` : '') +
     `<span>${t.gust} ${Math.round(p.gust)}\u00a0${u.kmh}</span></div>` +
     `<div class="hvs">⛰️ ${t.vsLine}: ${sg(h.t - v.t)} °C</div>`;
@@ -328,14 +362,14 @@ function renderHero(v, h) {
 }
 function setFx(p) {
   if (!fx) return;
-  const c = p.code, pr = p.precip || 0;
+  const c = effCodeOf(p), pr = p.precip || 0;
   let mode = null;
   if (c != null) { if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95) mode = 'rain'; else if ((c >= 71 && c <= 77) || c === 85 || c === 86) mode = 'snow'; }
-  else if (pr >= 0.1) mode = p.temp <= 0.5 ? 'snow' : 'rain';
+  else if (pr >= 0.1 && !ncSeries(p).slice(0, 2).every(x => x < 0.05)) mode = p.temp <= 0.5 ? 'snow' : 'rain';
   fx.set(mode, pr);
 }
 function share() {
-  const p = cur(), t = T[lang], v = stats('valley'), h = stats('hills'), [emo, key] = wx(p.code, p.day);
+  const p = cur(), t = T[lang], v = stats('valley'), h = stats('hills'), [emo, key] = wx(effCodeOf(p), p.day);
   const text = `${emo} ${p.name}: ${deg(p.temp)}${key ? ', ' + t.wx[key] : ''}\n⛰️ ${t.vsLine}: ${sg(h.t - v.t)} °C`;
   const url = SHARE_URL || location.href.split(/[?#]/)[0];
   try { if (inTg) { tg.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text)); return; } } catch (e) {}
@@ -343,12 +377,7 @@ function share() {
   if (navigator.clipboard) navigator.clipboard.writeText(text + '\n' + url).then(() => showMsg(t.copied)).catch(() => {});
 }
 function renderNowcast() {
-  const p = cur(), t = T[lang], n = p.nowcast;
-  let a = [];
-  if (n && n.precip && n.t) {
-    const k = STATE === 'demo' ? 0 : n.t.findIndex(x => x >= berlin().q);
-    if (k >= 0) a = n.precip.slice(k).map(x => x || 0);
-  }
+  const p = cur(), t = T[lang], a = ncSeries(p);
   $('nc-card').classList.toggle('hide', !a.length);
   if (!a.length) return;
   const TH = 0.05, first = a.findIndex(x => x >= TH);
@@ -357,6 +386,7 @@ function renderNowcast() {
   else if (first === 0) { const end = a.findIndex((x, i) => i > 0 && x < TH); s = end === -1 ? t.ncLong : t.ncEnd.replace('{m}', end * 15); }
   else s = t.ncStart.replace('{m}', first * 15);
   $('nc-sum').textContent = s;
+  $('nc-card').classList.toggle('dry', first === -1);          // trocken: nur die Zeile, ohne leere Balken
   const mx = Math.max(0.6, ...a);
   $('nc-bars').innerHTML = a.map(x => `<i class="${x < TH ? 'z' : ''}" style="height:${x < TH ? 4 : Math.max(8, Math.round(x / mx * 100))}%" title="${fmt1(x)} ${U().mm}"></i>`).join('');
   $('nc-axis').innerHTML = a.map((x, i) => `<span>${i % 2 === 0 ? (i === 0 ? t.now : '+' + i * 15) : ''}</span>`).join('');
@@ -369,8 +399,10 @@ function renderHourly() {
   if (i0 < 0) { $('hr-card').classList.add('hide'); return; }
   const out = [];
   for (let i = i0; i < Math.min(h.t.length, i0 + 24); i++) {
-    const [emo] = wx(h.code[i], 1), pr = h.precip[i];
-    out.push(`<div class="hh"><span class="t0">${i === i0 ? T[lang].now : h.t[i].slice(11, 13)}</span><div class="e">${emo}</div><b>${deg(h.temp[i])}</b><div class="p">${pr >= 0.1 ? fmt1(pr) + ' ' + U().mm : ''}</div></div>`);
+    const hr = +h.t[i].slice(11, 13), pr = h.precip[i];
+    let hc = h.code[i];
+    if (i === i0) hc = effCodeOf(Object.assign({}, p, {code: hc}));
+    out.push(`<div class="hh"><span class="t0">${i === i0 ? T[lang].now : h.t[i].slice(11, 13)}</span><div class="e">${ico(hc, isNight(hr) ? 0 : 1, 30)}</div><b>${deg(h.temp[i])}</b><div class="p">${pr >= 0.1 ? fmt1(pr) + ' ' + U().mm : ''}</div></div>`);
   }
   $('hourly').innerHTML = out.join('');
 }
@@ -385,7 +417,7 @@ function renderDaily() {
     if (i < s0) return '';
     const name = i === s0 ? T[lang].today : new Date(day + 'T12:00').toLocaleDateString(LOC[lang], {weekday: 'short'});
     const l = (d.tmin[i] - gmin) / span * 100, w = Math.max(4, (d.tmax[i] - d.tmin[i]) / span * 100);
-    return `<div class="dr"><span>${name}</span><span>${wx(d.code[i], 1)[0]}</span><span class="lo">${deg(d.tmin[i])}</span>` +
+    return `<div class="dr"><span>${name}</span><span>${ico(d.code[i], 1, 26)}</span><span class="lo">${deg(d.tmin[i])}</span>` +
       `<div class="track"><i style="left:${l}%;width:${w}%"></i></div><b>${deg(d.tmax[i])}</b><span class="pr">${d.precip[i] >= 0.1 ? fmt1(d.precip[i]) + ' ' + U().mm : ''}</span></div>`;
   }).join('');
 }
