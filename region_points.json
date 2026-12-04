@@ -1,0 +1,112 @@
+{
+ "points": [
+  {
+   "id": "duesseldorf",
+   "name": "Düsseldorf",
+   "lat": 51.2277,
+   "lon": 6.7735
+  },
+  {
+   "id": "koeln",
+   "name": "Köln",
+   "lat": 50.9375,
+   "lon": 6.9603
+  },
+  {
+   "id": "essen",
+   "name": "Essen",
+   "lat": 51.4556,
+   "lon": 7.0116
+  },
+  {
+   "id": "dortmund",
+   "name": "Dortmund",
+   "lat": 51.5136,
+   "lon": 7.4653
+  },
+  {
+   "id": "bochum",
+   "name": "Bochum",
+   "lat": 51.4818,
+   "lon": 7.2162
+  },
+  {
+   "id": "duisburg",
+   "name": "Duisburg",
+   "lat": 51.4344,
+   "lon": 6.7623
+  },
+  {
+   "id": "hagen",
+   "name": "Hagen",
+   "lat": 51.3671,
+   "lon": 7.4633
+  },
+  {
+   "id": "solingen",
+   "name": "Solingen",
+   "lat": 51.1652,
+   "lon": 7.0671
+  },
+  {
+   "id": "leverkusen",
+   "name": "Leverkusen",
+   "lat": 51.0459,
+   "lon": 6.9844
+  },
+  {
+   "id": "bonn",
+   "name": "Bonn",
+   "lat": 50.7374,
+   "lon": 7.0982
+  },
+  {
+   "id": "moenchengladbach",
+   "name": "Mönchengladbach",
+   "lat": 51.1805,
+   "lon": 6.4428
+  },
+  {
+   "id": "krefeld",
+   "name": "Krefeld",
+   "lat": 51.3388,
+   "lon": 6.5853
+  },
+  {
+   "id": "muenster",
+   "name": "Münster",
+   "lat": 51.9607,
+   "lon": 7.6261
+  },
+  {
+   "id": "hamm",
+   "name": "Hamm",
+   "lat": 51.6739,
+   "lon": 7.8159
+  },
+  {
+   "id": "siegen",
+   "name": "Siegen",
+   "lat": 50.8748,
+   "lon": 8.0243
+  },
+  {
+   "id": "gummersbach",
+   "name": "Gummersbach",
+   "lat": 51.0267,
+   "lon": 7.5683
+  },
+  {
+   "id": "aachen",
+   "name": "Aachen",
+   "lat": 50.7753,
+   "lon": 6.0839
+  },
+  {
+   "id": "recklinghausen",
+   "name": "Recklinghausen",
+   "lat": 51.6138,
+   "lon": 7.1979
+  }
+ ]
+}
