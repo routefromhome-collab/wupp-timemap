@@ -5,7 +5,7 @@ const RADAR_LAYER = 'dwd:Niederschlagsradar';
 const STALE_HOURS = 3, REFRESH_MIN = 10, RADAR_STEP = 10 * 60e3;
 const LOC = {de: 'de-DE', ru: 'ru-RU', en: 'en-GB'};
 const DEFAULT_ID = 'elberfeld';
-const SHARE_URL = '';   // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
+const SHARE_URL = 'https://t.me/mydowXbot/testweatherwupp' // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
 const DEBUG = /[?&#]debug/.test(location.href);   // technische Hinweise nur mit ?debug
 
 /* ===== Telegram ===== */
