@@ -89,16 +89,36 @@ async function fetchLive(pts) {
     feels: x.current.apparent_temperature, precip: x.current.precipitation, wind: x.current.wind_speed_10m, gust: x.current.wind_gusts_10m,
     code: x.current.weather_code, day: x.current.is_day}))};
 }
-let REGION = [];
+let REGION = [], REGION_PTS = [], WINDF = null, windAt = 0;
 async function loadRegion() {
   try {
     const pts = (await getJSON('region_points.json')).points;
+    REGION_PTS = pts;
     let w = null;
     try { w = await getJSON('region.json'); if ((Date.now() - new Date(w.updated)) / 3600e3 > STALE_HOURS) w = null; } catch (e) {}
     if (!w) w = await fetchLive(pts);
     const by = Object.fromEntries(w.points.map(p => [p.id, p]));
     REGION = pts.map(p => ({...p, ...by[p.id]}));
   } catch (e) { REGION = []; }
+}
+/* Windfeld: aktuelle Windrichtung/-staerke fuer Stadtteile und Regionsstaedte direkt von Open-Meteo (frisch, auch wenn die Dateien aelter sind) */
+async function loadWindField() {
+  if (WINDF && Date.now() - windAt < 10 * 60e3) return WINDF;
+  if (!REGION_PTS.length) { try { REGION_PTS = (await getJSON('region_points.json')).points; } catch (e) {} }
+  const pts = DATA.pts.concat(REGION_PTS);
+  const q = new URLSearchParams({latitude: pts.map(p => p.lat).join(','), longitude: pts.map(p => p.lon).join(','),
+    current: 'wind_speed_10m,wind_direction_10m', wind_speed_unit: 'kmh', timezone: 'Europe/Berlin'});
+  let d = await (await fetch('https://api.open-meteo.com/v1/dwd-icon?' + q)).json();
+  if (!Array.isArray(d)) d = [d];
+  if (d.length !== pts.length || !d[0].current) throw new Error('bad');
+  WINDF = pts.map((p, i) => ({lat: p.lat, lon: p.lon, spd: d[i].current.wind_speed_10m, dir: d[i].current.wind_direction_10m}));
+  windAt = Date.now();
+  return WINDF;
+}
+async function updateWind() {
+  if (metric !== 'wind') { wv.hide(); return; }
+  try { const f = await loadWindField(); if (metric === 'wind') { wv.setPoints(f); wv.show(); } }
+  catch (e) { if (metric === 'wind') showMsg(T[lang].windErr); }
 }
 function drawRegion() {
   const m = M[metric];
@@ -146,13 +166,14 @@ const markers = L.layerGroup().addTo(map);
 const radarGroup = L.layerGroup().addTo(map);
 const wupp = L.circleMarker([51.256, 7.15], {radius: 5, color: '#fff', weight: 2, fillColor: '#1f6feb', fillOpacity: 1});
 const pv = new PF.PressureView(map);
+const wv = new WindView(map);
 
 /* Pins wachsen mit dem Zoom: Uebersicht = kleine Punkte, nah = Zahlen. Der gewaehlte Ort ist immer gross. */
 function pinSize() { const z = map.getZoom(); return z <= 10 ? 12 : z === 11 ? 16 : z === 12 ? 28 : 34; }
 function drawMarkers() {
   markers.clearLayers();
   if (!DATA || metric === 'pressure') return;
-  if (radarOn && map.getZoom() <= 9) { drawRegion(); return; }          // Regionsansicht: Staedte der Umgebung statt Stadtteile
+  if ((radarOn || metric === 'wind') && map.getZoom() <= 9) { drawRegion(); return; }          // Regionsansicht: Staedte der Umgebung statt Stadtteile
   const m = M[metric], base = pinSize();
   DATA.pts.forEach(p => {
     if (p[m.key] == null) return;
@@ -287,6 +308,7 @@ async function setMetric(m) {
   refresh();
   if (m === 'pressure' && was !== 'pressure') await enterEurope();
   else if (m !== 'pressure' && was === 'pressure') { leaveEurope(); refresh(); }
+  updateWind();
 }
 
 /* ===== Orte ===== */
@@ -502,8 +524,8 @@ function texts() {
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t[e.dataset.t]; });
   document.querySelectorAll('#chips [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === metric));
   document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.l === lang));
-  $('mapinfo').textContent = (eu ? t.pInfo : t.radInfo) + (L.Browser.mobile ? ' ' + t.mapHint : '');
-  $('how').classList.toggle('hide', !eu && !radarOn);
+  $('mapinfo').textContent = (eu ? t.pInfo : metric === 'wind' ? t.windInfo : t.radInfo) + (L.Browser.mobile ? ' ' + t.mapHint : '');
+  $('how').classList.toggle('hide', !eu && !radarOn && metric !== 'wind');
   pv.opts.hl = [t.hi_, t.lo_];
   if (eu && GRID) { $('tlabel').textContent = fmtTime(pv.t); pv.redraw(); }
   if (R.times.length) { radarEnds(); showRadarFrame(R.idx); }
@@ -554,6 +576,7 @@ $('tslider').oninput = e => { pv.pause(); $('play').textContent = '▶'; const t
       if (metric === 'pressure') { await loadGrid(); if (GRID) { pv.setData(GRID, true); $('tslider').max = GRID.p.length - 1; } }
       refresh();
       if (radarOn && metric !== 'pressure' && !document.hidden) buildRadar();
+      if (metric === 'wind') updateWind();
     } catch (e) {}
   }, REFRESH_MIN * 60 * 1000);
 })();
