@@ -5,15 +5,16 @@
 name: Morning forecast
 on:
   schedule:
-    - cron: "5 5 * * *"    # 7:05 Berlin im Sommer (MESZ)
-    - cron: "5 6 * * *"    # 7:05 Berlin im Winter (MEZ); das Skript sendet nur, wenn es 7 Uhr ist
+    - cron: "17,47 4-8 * * *"   # mehrfach, weil GitHub Cron-Laeufe verspaetet/ueberspringt; das Skript sendet 1x pro Tag zwischen 7 und 10 Uhr Berlin
   workflow_dispatch:
     inputs:
       force:
         description: "Test: jetzt senden"
         default: "true"
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: notify
 jobs:
   send:
     runs-on: ubuntu-latest
@@ -29,3 +30,11 @@ jobs:
           MINIAPP_URL: ${{ vars.MINIAPP_URL }}
           NOTIFY_LANGS: ${{ vars.NOTIFY_LANGS }}
           FORCE: ${{ inputs.force }}
+      - name: Merken, dass heute gesendet wurde
+        run: |
+          if [ -f last_notify.txt ]; then
+            git config user.name "weather-bot"
+            git config user.email "weather-bot@users.noreply.github.com"
+            git add -f last_notify.txt
+            git diff --staged --quiet || { git commit -m "notify state" && git pull --rebase -q || true; git push; }
+          fi
