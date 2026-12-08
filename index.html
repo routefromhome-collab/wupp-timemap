@@ -26,6 +26,11 @@ button,select{font:inherit;color:inherit}
 .card{background:var(--card);border-radius:18px;padding:14px;margin-bottom:12px;overflow:hidden}
 .card h2{font-size:13px;margin:0 0 10px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 .hide{display:none!important}
+.seg{display:flex;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}.seg button{flex:1;padding:8px 6px;font-size:13px;background:var(--card);border:0;color:var(--fg)}.seg button.on{background:var(--acc);color:var(--accfg);font-weight:600}
+.flg{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mut);margin-top:8px}.flg i{display:block;width:46px;height:8px;border-radius:4px}.flg i+span+i{margin-left:10px}
+.flg i.r{background:linear-gradient(90deg,#82cdff,#46a0f5,#286ee1,#4b46cd,#a52daa)}.flg i.s{background:linear-gradient(90deg,#c8defe,#a09afa,#7d5fe1,#5f37be)}
+.fsum{font-size:13px;margin-top:8px;font-weight:600}
+
 .ic{display:block;flex:none}.hemo{display:flex;justify-content:flex-end}.hh .e{display:flex;justify-content:center}
 #loc.busy{opacity:.5;animation:lp 1s infinite}@keyframes lp{50%{opacity:1}}
 #nc-card.dry #nc-bars,#nc-card.dry #nc-axis{display:none}#nc-card.dry .nc-sum{margin-bottom:0}
@@ -133,8 +138,20 @@ footer{padding:4px 2px;font-size:12px;color:var(--mut)}
     <button class="chip" data-m="wind" data-t="wind"></button>
     <button class="chip" data-m="pressure" data-t="pressure"></button>
   </div>
+  <div id="pmode" class="seg hide"><button type="button" data-pm="fc" data-t="pmFc"></button><button type="button" data-pm="radar" data-t="pmRad"></button></div>
   <div id="legend" class="legend"></div>
   <div class="lgl"><span id="lg-a"></span><span id="lg-b"></span></div>
+  <div id="fbar" class="rbar hide">
+    <div class="rtop">
+      <button id="fplay" type="button">▶</button>
+      <div class="rtime"><b id="fclock"></b><span id="frel"></span></div>
+      <span class="rtag fc" data-t="fcTag"></span>
+    </div>
+    <div class="rtrack"><input type="range" id="fslider" min="0" max="24" step="0.01" value="0"></div>
+    <div class="rends"><span data-t="now"></span><span id="fend"></span></div>
+    <div class="flg"><i class="r"></i><span data-t="lgRain"></span><i class="s"></i><span data-t="lgSnow"></span></div>
+    <div id="fsum" class="fsum"></div>
+  </div>
   <div id="rbar" class="rbar hide">
     <div class="rtop">
       <button id="rplay" type="button">▶</button>
@@ -165,6 +182,7 @@ footer{padding:4px 2px;font-size:12px;color:var(--mut)}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="pressure.js"></script>
 <script src="wind.js"></script>
+<script src="precip.js"></script>
 <script src="i18n.js"></script>
 <script src="icons.js"></script>
 <script src="fx.js"></script>
