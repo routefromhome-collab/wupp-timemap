@@ -5,7 +5,7 @@ const RADAR_LAYER = 'dwd:Niederschlagsradar';
 const STALE_HOURS = 3, REFRESH_MIN = 10, RADAR_STEP = 10 * 60e3;
 const LOC = {de: 'de-DE', ru: 'ru-RU', en: 'en-GB'};
 const DEFAULT_ID = 'elberfeld';
-const SHARE_URL = 'https://t.me/mydowXbot/testweatherwupp';   // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
+const SHARE_URL = '';   // z. B. 'https://t.me/dowXbot/wetter' (Mini-App-Link); leer = Adresse dieser Seite
 const DEBUG = /[?&#]debug/.test(location.href);   // technische Hinweise nur mit ?debug
 
 /* ===== Telegram ===== */
@@ -89,7 +89,7 @@ async function fetchLive(pts) {
     feels: x.current.apparent_temperature, precip: x.current.precipitation, wind: x.current.wind_speed_10m, gust: x.current.wind_gusts_10m,
     code: x.current.weather_code, day: x.current.is_day}))};
 }
-let REGION = [], REGION_PTS = [], WINDF = null, windAt = 0;
+let REGION = [], REGION_PTS = [], WINDF = null, windAt = 0, RH = {}, rhAt = 0, pmode = 'fc';
 async function loadRegion() {
   try {
     const pts = (await getJSON('region_points.json')).points;
@@ -120,13 +120,87 @@ async function updateWind() {
   try { const f = await loadWindField(); if (metric === 'wind') { wv.setPoints(f); wv.show(); } }
   catch (e) { if (metric === 'wind') showMsg(T[lang].windErr); }
 }
+/* ---- Niederschlags-Flaechen (Ansicht Niederschlag, Modus Prognose) ---- */
+const FC = {h: 0, playing: false, raf: 0, hold: 0, base: 0, N: 24};
+async function loadRegionHourly() {
+  if (Date.now() - rhAt < 30 * 60e3 && Object.keys(RH).length) return;
+  if (!REGION_PTS.length) { try { REGION_PTS = (await getJSON('region_points.json')).points; } catch (e) { return; } }
+  const q = new URLSearchParams({latitude: REGION_PTS.map(p => p.lat).join(','), longitude: REGION_PTS.map(p => p.lon).join(','),
+    hourly: 'precipitation,temperature_2m', forecast_days: 2, timezone: 'Europe/Berlin'});
+  let d = await (await fetch('https://api.open-meteo.com/v1/dwd-icon?' + q)).json();
+  if (!Array.isArray(d)) d = [d];
+  if (d.length !== REGION_PTS.length || !d[0].hourly) throw new Error('bad');
+  RH = {};
+  REGION_PTS.forEach((p, i) => {
+    const h = d[i].hourly, o = {p: {}, T: {}};
+    h.time.forEach((t, k) => { const key = t.slice(0, 13) + ':00'; o.p[key] = h.precipitation[k]; o.T[key] = h.temperature_2m[k]; });
+    RH[p.id] = o;
+  });
+  rhAt = Date.now();
+}
+function fcKeys() { FC.base = Math.floor(Date.now() / 3600e3) * 3600e3; return Array.from({length: FC.N + 1}, (_, i) => hourKey(FC.base + i * 3600e3)); }
+function fcPoints() {
+  const keys = fcKeys(), out = [];
+  const ser = (t, a) => keys.map(k => { const i = t.indexOf(k); return i >= 0 ? a[i] : null; });
+  DATA.pts.forEach(p => { if (p.hourly) out.push({id: p.id, lat: p.lat, lon: p.lon, p: ser(p.hourly.t, p.hourly.precip), t: ser(p.hourly.t, p.hourly.temp)}); });
+  REGION_PTS.forEach(p => { const r = RH[p.id]; if (r) out.push({id: p.id, lat: p.lat, lon: p.lon, p: keys.map(k => r.p[k] ?? null), t: keys.map(k => r.T[k] ?? null)}); });
+  return out;
+}
+function fcSummary() {
+  const p = cur(), t = T[lang];
+  const keys = fcKeys(), i0 = p.hourly ? p.hourly.t.indexOf(keys[0]) : -1;
+  if (i0 < 0) return '';
+  let mx = 0, at = -1;
+  for (let i = 0; i <= FC.N; i++) { const v = p.hourly.precip[i0 + i]; if (v != null && v > mx) { mx = v; at = i; } }
+  if (mx < 0.05) return t.fcNone;
+  const snow = p.hourly.temp[i0 + at] <= 0.5;
+  return t.fcPeak.replace('{t}', new Date(FC.base + at * 3600e3).toLocaleTimeString(LOC[lang], {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'}))
+    .replace('{v}', fmt1(mx)).replace('{u}', U().mm).replace('{k}', snow ? t.lgSnow : t.lgRain);
+}
+function setFcHour(h) {
+  h = Math.max(0, Math.min(FC.N, h)); FC.h = h;
+  $('fslider').value = h; pf.setHour(h);
+  const ms = FC.base + h * 3600e3, t = T[lang], mins = Math.round(h * 60);
+  $('fclock').textContent = new Date(ms).toLocaleTimeString(LOC[lang], {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'});
+  $('frel').textContent = mins < 20 ? t.now : mins < 180 ? t.inn.replace('{m}', Math.round(mins / 5) * 5) : t.inh.replace('{h}', Math.round(h));
+  const key = Math.round(h) === 0 ? null : hourKey(FC.base + Math.round(h) * 3600e3);
+  if (key !== PIN_KEY) { PIN_KEY = key; if (metric === 'precip' && pmode === 'fc') drawMarkers(); }
+}
+function stopFc() { FC.playing = false; cancelAnimationFrame(FC.raf); $('fplay').textContent = '▶'; }
+function playFc() {
+  if (FC.playing) return stopFc();
+  FC.playing = true; $('fplay').textContent = '⏸';
+  let last = 0;
+  const step = ts => {
+    if (!FC.playing) return;
+    const dt = Math.min(100, ts - (last || ts)); last = ts;
+    if (FC.hold > 0) { FC.hold -= dt; if (FC.hold <= 0) setFcHour(0); }
+    else { const h = FC.h + dt / 1000 * 1.6; if (h >= FC.N) { setFcHour(FC.N); FC.hold = 1200; } else setFcHour(h); }
+    FC.raf = requestAnimationFrame(step);
+  };
+  FC.raf = requestAnimationFrame(step);
+}
+async function updateField() {
+  const on = metric === 'precip' && pmode === 'fc';
+  if (!on) { stopFc(); pf.hide(); return; }
+  if (!DATA) return;
+  try { await loadRegionHourly(); } catch (e) {}
+  if (!(metric === 'precip' && pmode === 'fc')) return;
+  pf.setPoints(fcPoints()); pf.show(); $('fsum').textContent = fcSummary(); setFcHour(FC.h);
+}
+function regVal(p) {
+  if (metric !== 'precip' || !PIN_KEY) return p[M[metric].key];
+  if (p.hourly) return pinVal(p);
+  const r = RH[p.id]; return r && r.p[PIN_KEY] != null ? r.p[PIN_KEY] : p[M[metric].key];
+}
 function drawRegion() {
   const m = M[metric];
   const add = (p, name, big) => {
-    if (p[m.key] == null) return;
-    const c = col(metric, p[m.key]), s = big ? 34 : 28;
+    const v = regVal(p);
+    if (v == null) return;
+    const c = col(metric, v), s = big ? 34 : 28;
     const icon = L.divIcon({className: '', iconSize: [70, 54], iconAnchor: [35, 20],
-      html: `<div class="rp"><div class="pin reg${big ? ' sel' : ''}" style="width:${s}px;height:${s}px;background:${c};color:${txt(c)}">${m.fmt(p[m.key])}</div><span>${name}</span></div>`});
+      html: `<div class="rp"><div class="pin reg${big ? ' sel' : ''}" style="width:${s}px;height:${s}px;background:${c};color:${txt(c)}">${m.fmt(v)}</div><span>${name}</span></div>`});
     L.marker([p.lat, p.lon], {icon, zIndexOffset: big ? 1000 : 0, interactive: false}).addTo(markers);
   };
   REGION.forEach(p => add(p, p.name, false));
@@ -167,6 +241,7 @@ const radarGroup = L.layerGroup().addTo(map);
 const wupp = L.circleMarker([51.256, 7.15], {radius: 5, color: '#fff', weight: 2, fillColor: '#1f6feb', fillOpacity: 1});
 const pv = new PF.PressureView(map);
 const wv = new WindView(map);
+const pf = new PrecipView(map);
 
 /* Pins wachsen mit dem Zoom: Uebersicht = kleine Punkte, nah = Zahlen. Der gewaehlte Ort ist immer gross. */
 function pinSize() { const z = map.getZoom(); return z <= 10 ? 12 : z === 11 ? 16 : z === 12 ? 28 : 34; }
@@ -180,7 +255,7 @@ function pinVal(p) {
 function drawMarkers() {
   markers.clearLayers();
   if (!DATA || metric === 'pressure') return;
-  if ((radarOn || metric === 'wind') && map.getZoom() <= 9) { drawRegion(); return; }          // Regionsansicht: Staedte der Umgebung statt Stadtteile
+  if ((radarOn || metric === 'wind' || (metric === 'precip' && pmode === 'fc')) && map.getZoom() <= 9) { drawRegion(); return; }          // Regionsansicht: Staedte der Umgebung statt Stadtteile
   const m = M[metric], base = pinSize();
   DATA.pts.forEach(p => {
     const v = pinVal(p);
@@ -310,7 +385,8 @@ function leaveEurope() {
 }
 async function setMetric(m) {
   const was = metric; metric = m; haptic();
-  const ro = m === 'precip';
+  const ro = m === 'precip' && pmode === 'radar';
+  if (m !== 'precip') PIN_KEY = null;
   if (m !== 'pressure' && was !== 'pressure') {            // Ebene wechseln: Radar nur in der Ansicht Niederschlag
     if (ro && !radarOn) setRadar(true);
     else if (!ro && radarOn) { setRadar(false); if (R.wide) { R.wide = false; fitCity(); } }
@@ -319,6 +395,14 @@ async function setMetric(m) {
   if (m === 'pressure' && was !== 'pressure') await enterEurope();
   else if (m !== 'pressure' && was === 'pressure') { leaveEurope(); refresh(); }
   updateWind();
+  updateField();
+}
+function applyPrecipMode() {
+  PIN_KEY = null; stopFc();
+  const ro = metric === 'precip' && pmode === 'radar';
+  if (ro && !radarOn) setRadar(true);
+  else if (!ro && radarOn) { setRadar(false); if (R.wide) { R.wide = false; fitCity(); } }
+  updateField(); refresh();
 }
 
 /* ===== Orte ===== */
@@ -526,6 +610,8 @@ function layout() {
   const eu = metric === 'pressure';
   $('tbar').classList.toggle('hide', !eu);
   $('rbar').classList.toggle('hide', eu || !radarOn || !R.times.length);
+  $('pmode').classList.toggle('hide', metric !== 'precip');
+  $('fbar').classList.toggle('hide', !(metric === 'precip' && pmode === 'fc'));
 }
 function texts() {
   const t = T[lang], eu = metric === 'pressure';
@@ -533,9 +619,12 @@ function texts() {
   if (R.times && R.times.length) texts2();
   document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t[e.dataset.t]; });
   document.querySelectorAll('#chips [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === metric));
+  document.querySelectorAll('#pmode [data-pm]').forEach(b => b.classList.toggle('on', b.dataset.pm === pmode));
+  $('fend').textContent = '+' + FC.N + ' h';
+  if (metric === 'precip' && pmode === 'fc' && DATA) { $('fsum').textContent = fcSummary(); setFcHour(FC.h); }
   document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('on', b.dataset.l === lang));
-  $('mapinfo').textContent = (eu ? t.pInfo : metric === 'wind' ? t.windInfo : t.radInfo) + (L.Browser.mobile ? ' ' + t.mapHint : '');
-  $('how').classList.toggle('hide', !eu && !radarOn && metric !== 'wind');
+  $('mapinfo').textContent = (eu ? t.pInfo : metric === 'wind' ? t.windInfo : metric === 'precip' && pmode === 'fc' ? t.fcInfo : t.radInfo) + (L.Browser.mobile ? ' ' + t.mapHint : '');
+  $('how').classList.toggle('hide', !eu && !radarOn && metric !== 'wind' && !(metric === 'precip' && pmode === 'fc'));
   pv.opts.hl = [t.hi_, t.lo_];
   if (eu && GRID) { $('tlabel').textContent = fmtTime(pv.t); pv.redraw(); }
   if (R.times.length) { radarEnds(); showRadarFrame(R.idx); }
@@ -559,6 +648,9 @@ document.querySelector('.lang').onclick = e => { const l = e.target.dataset.l; i
 $('dist').onchange = e => selectDistrict(e.target.value);
 $('loc').onclick = locate;
 $('rwide').onclick = toggleWide;
+$('pmode').onclick = e => { const b = e.target.closest('[data-pm]'); if (!b || b.dataset.pm === pmode) return; haptic(); pmode = b.dataset.pm; store.set('pmode', pmode); applyPrecipMode(); };
+$('fplay').onclick = playFc;
+$('fslider').oninput = e => { stopFc(); setFcHour(+e.target.value); };
 $('hero').onclick = e => { if (e.target.closest('.share')) { haptic(); share(); } };
 $('rplay').onclick = playRadar;
 $('rslider').oninput = e => { stopRadar(); showRadarFrame(+e.target.value); };
@@ -567,8 +659,9 @@ $('tslider').oninput = e => { pv.pause(); $('play').textContent = '▶'; const t
 
 /* ===== Start ===== */
 (async function start() {
-  const [l, d] = await Promise.all([store.get('lang'), store.get('dist')]);
+  const [l, d, pm] = await Promise.all([store.get('lang'), store.get('dist'), store.get('pmode')]);
   lang = T[l] ? l : guessLang();
+  if (pm === 'fc' || pm === 'radar') pmode = pm;
   if (d) sel = d;
   texts(); layout(); drawLegend();
   try {
